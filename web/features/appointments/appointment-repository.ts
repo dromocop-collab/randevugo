@@ -190,6 +190,9 @@ export interface CreatedAppointment {
   publicToken: string;
   /** Kampanya çarkı ödülü bu randevuya otomatik bağlandıysa. */
   campaignPrize: { text: string; code: string | null; estimatedDiscount: number } | null;
+  /** Grup randevusunda oluşan kişi sayısı (tek kişide 1) ve arkadaşlara atanan uzmanlar. */
+  partySize: number;
+  companionStaffNames: string[];
 }
 
 export async function createAppointment(input: AppointmentCreateInput): Promise<CreatedAppointment> {
@@ -208,13 +211,16 @@ export async function createAppointment(input: AppointmentCreateInput): Promise<
     ...(input.variantId ? { variantId: input.variantId } : {}),
     ...(input.customFields ? { customFields: input.customFields } : {}),
     ...(input.additionalServices?.length ? { additionalServices: input.additionalServices } : {}),
+    ...(input.partySize && input.partySize > 1 ? { partySize: input.partySize, companionNames: input.companionNames ?? [] } : {}),
   });
 
-  const data = result.data as { appointmentId?: unknown; publicToken?: unknown; campaignPrize?: { text?: unknown; code?: unknown; estimatedDiscount?: unknown } | null };
+  const data = result.data as { appointmentId?: unknown; publicToken?: unknown; partySize?: unknown; companionStaffNames?: unknown; campaignPrize?: { text?: unknown; code?: unknown; estimatedDiscount?: unknown } | null };
   const prize = data.campaignPrize && typeof data.campaignPrize.text === "string" ? data.campaignPrize : null;
   return {
     appointmentId: String(data.appointmentId ?? ""),
     publicToken: String(data.publicToken ?? ""),
+    partySize: typeof data.partySize === "number" && data.partySize > 1 ? data.partySize : 1,
+    companionStaffNames: Array.isArray(data.companionStaffNames) ? data.companionStaffNames.map(String) : [],
     campaignPrize: prize ? {
       text: String(prize.text),
       code: typeof prize.code === "string" ? prize.code : null,
@@ -241,19 +247,25 @@ type AvailableSlotsInput = {
   additionalServices?: ExtraServiceSelection[];
   /** Saat değiştirmede randevunun kayıtlı toplam süresi (ek hizmetler dahil). */
   appointmentDurationMinutes?: number;
+  /** Grup randevusu: aynı saate kaç kişi (yalnız 2–3 iken gönderilir). */
+  partySize?: number;
 };
 
 export async function listAvailableSlots(input: AvailableSlotsInput): Promise<AvailableAppointmentSlot[]> {
   return (await listAvailableSlotsWithMeta(input)).slots;
 }
 
-/** multiService: sunucu ek hizmet seçimini destekliyor ve işletmede açık. */
-export async function listAvailableSlotsWithMeta(input: AvailableSlotsInput): Promise<{ slots: AvailableAppointmentSlot[]; multiService: boolean }> {
+/**
+ * multiService: sunucu ek hizmet seçimini destekliyor ve işletmede açık.
+ * maxPartySize: bu hizmete aynı saate en fazla kaç kişi birlikte randevu alabilir (eski sunucu / kapalı → 1).
+ */
+export async function listAvailableSlotsWithMeta(input: AvailableSlotsInput): Promise<{ slots: AvailableAppointmentSlot[]; multiService: boolean; maxPartySize: number }> {
   const functions = getFunctions(getFirebaseApp(), "europe-west1");
   const callable = call(functions, "getAvailableSlots");
   const result = await callable(input);
-  const data = result.data as { slots?: unknown; multiService?: unknown };
-  return { slots: parseSlots(data.slots), multiService: data.multiService === true };
+  const data = result.data as { slots?: unknown; multiService?: unknown; maxPartySize?: unknown };
+  const maxPartySize = typeof data.maxPartySize === "number" && Number.isFinite(data.maxPartySize) ? Math.max(1, Math.min(3, Math.floor(data.maxPartySize))) : 1;
+  return { slots: parseSlots(data.slots), multiService: data.multiService === true, maxPartySize };
 }
 
 function parseSlots(slots: unknown): AvailableAppointmentSlot[] {
@@ -284,6 +296,7 @@ export async function listAvailableDates(input: {
   startDate: string;
   endDate: string;
   additionalServices?: ExtraServiceSelection[];
+  partySize?: number;
 }): Promise<AvailableAppointmentDate[]> {
   const functions = getFunctions(getFirebaseApp(), "europe-west1");
   const callable = call(functions, "getAvailableDates");

@@ -51,6 +51,7 @@ import { MODERATED_TEXT_FIELDS, moderateFields, parseApprovalSettings, type Appr
 import { WheelValidationError, normalizeWheelSettings, pickSliceIndex, prizeAppliesToBooking, prizeCode, prizeDiscount, prizeFromSlice, prizeText, publicWheel, spinDocumentId, wheelIsLive, type PricedLine, type WheelPrize, type WheelSettings } from "./campaign-wheel-domain.js";
 import { OTP_TEMPLATE_NAME, otpSendPlan, otpTemplateCreatePayload, otpTemplateMessage } from "./whatsapp-otp-domain.js";
 import { MAX_COMBINED_DURATION_MINUTES, appointmentServiceSummary, combinePriceParts, parseExtraServiceRequests, staffCanProvide } from "./multi-service-domain.js";
+import { companionDisplayName, maxPartySizeFor, normalizeCompanionNames, normalizePartySize, partySlots } from "./party-booking-domain.js";
 import { type ServicePriceType, AUTO_TRANSLATE_LANGUAGES, appointmentPriceSnapshot, applyServiceVariant, buildServiceTranslation, categoryTranslationSource, needsAutoTranslation, parseTranslationResponse, resolveServiceVariant, serviceDisplayName, serviceNameTranslations, serviceTranslationSource } from "./service-pricing-domain.js";
 initializeApp();
 
@@ -3987,11 +3988,22 @@ function buildSlots(
   staffId: string | null,
   blocked: AppointmentWindow[]
 ): number[] {
+  return [...buildSlotSeats(context, dateKey, staffId, blocked).keys()];
+}
+
+/** Saat → o saatte kalan boş yer (kapasite − aynı anda süren randevu). Yalnız en az 1 yeri olan saatler döner. */
+function buildSlotSeats(
+  context: Awaited<ReturnType<typeof loadBookingContext>>,
+  dateKey: string,
+  staffId: string | null,
+  blocked: AppointmentWindow[]
+): Map<number, number> {
+  const seats = new Map<number, number>();
   const timeZone = typeof context.business.timeZone === "string" ? context.business.timeZone : "Europe/Istanbul";
   const dayProbe = zonedTimeToMillis(dateKey, 12 * 60, timeZone);
   const weekday = localParts(new Date(dayProbe), timeZone).weekday;
   const schedule = effectiveSchedule(context, dateKey, weekday, staffId);
-  if (!schedule) return [];
+  if (!schedule) return seats;
 
   const open = timeToMinutes(schedule.start)!;
   const close = timeToMinutes(schedule.end)!;
@@ -4016,16 +4028,72 @@ function buildSlots(
     return startMinute !== null && endMinute !== null ? [{ start: startMinute, end: endMinute }] : [];
   });
 
-  const slots: number[] = [];
   for (let minute = open; minute + duration <= close; minute += interval) {
     const start = zonedTimeToMillis(dateKey, minute, timeZone);
     const end = start + duration * 60_000;
     if (start < minimumStart) continue;
     if (breaks.some((item) => minute < item.end && item.start < minute + duration + bufferAfter)) continue;
-    if (capacityFull(start - bufferBefore * 60_000, end + bufferAfter * 60_000, blocked, capacity)) continue;
-    slots.push(start);
+    const free = capacity - peakOverlap(start - bufferBefore * 60_000, end + bufferAfter * 60_000, blocked);
+    if (free > 0) seats.set(start, free);
   }
-  return slots;
+  return seats;
+}
+
+/* ── Grup randevusu (aynı saate 2–3 kişi) ── */
+type DayAppointmentRow = { staffId: string | null; start: number; end: number };
+
+/** Aralıktaki aktif randevular (uzmanıyla); uzmana göre süzme candidateWindows ile yapılır. */
+async function activeAppointmentRows(businessId: string, rangeStart: number, rangeEnd: number): Promise<DayAppointmentRow[]> {
+  const snapshot = await db.collection(`businesses/${businessId}/appointments`)
+    .where("startAt", ">=", Timestamp.fromMillis(rangeStart - OVERLAP_LOOKBACK_MS))
+    .where("startAt", "<", Timestamp.fromMillis(rangeEnd))
+    .get();
+  return snapshot.docs.flatMap((document) => {
+    const item = document.data();
+    if (!["pending", "confirmed"].includes(String(item.status))) return [];
+    const startAt = item.startAt as Timestamp | undefined;
+    const endAt = item.endAt as Timestamp | undefined;
+    if (!startAt || !endAt) return [];
+    return [{ staffId: typeof item.staffId === "string" && item.staffId ? item.staffId : null, start: startAt.toMillis(), end: endAt.toMillis() }];
+  });
+}
+
+/** Uzmanın penceresi (appointmentWindows ile aynı kural: uzmansız randevu herkesi, uzmansız aday her randevuyu sayar). */
+function candidateWindows(rows: DayAppointmentRow[], staffId: string | null, dayStart: number, dayEnd: number): AppointmentWindow[] {
+  return rows
+    .filter((row) => row.start < dayEnd && row.end > dayStart)
+    .filter((row) => !staffId || !row.staffId || row.staffId === staffId)
+    .map(({ start, end }) => ({ start, end }));
+}
+
+/** Arkadaşların gidebileceği uzmanlar: ana hizmeti veren herkes (ek hizmetler yalnız randevuyu alan kişiye eklenir). */
+async function partyPoolFor(businessId: string, serviceId: string, staffId: string | null, context: BookingContext, candidates: BookingCandidate[], hasExtras: boolean): Promise<BookingCandidate[]> {
+  if (!staffId && !hasExtras) return candidates;
+  return loadBookingCandidates(businessId, serviceId, null, context, NO_EXTRAS);
+}
+
+/** Grup randevusunu alan kişinin kaydındaki arkadaş randevu kimlikleri (en fazla 2). */
+function partyCompanionIds(appointment: FirebaseFirestore.DocumentData): string[] {
+  const party = appointment.party as { role?: unknown; companionIds?: unknown } | undefined;
+  if (!party || party.role !== "primary" || !Array.isArray(party.companionIds)) return [];
+  return party.companionIds.map(String).filter((id) => /^[A-Za-z0-9_-]{1,128}$/.test(id)).slice(0, 2);
+}
+
+function partyEnabled(business: FirebaseFirestore.DocumentData): boolean {
+  return business.allowGroupBooking !== false;
+}
+
+/** Günün grup saatleri: ana kişi adaylarıyla arkadaş havuzunun boş yerlerinden. */
+function partyDaySlots(candidates: BookingCandidate[], pool: BookingCandidate[], rows: DayAppointmentRow[], date: string, dayStart: number, dayEnd: number, partySize: number) {
+  const primary = candidates.map((candidate) => {
+    const blocked = candidateWindows(rows, candidate.staffId, dayStart, dayEnd);
+    return { staffId: candidate.staffId, seats: buildSlotSeats(candidate.context, date, candidate.staffId, blocked), load: blocked.length };
+  });
+  const members = pool.map((candidate) => ({
+    staffId: candidate.staffId,
+    seats: buildSlotSeats(candidate.context, date, candidate.staffId, candidateWindows(rows, candidate.staffId, dayStart, dayEnd)),
+  }));
+  return partySlots(primary, members, partySize);
 }
 
 /**
@@ -4236,6 +4304,11 @@ async function cancelAppointmentAsCustomer(input: {
       throw new HttpsError("not-found", "Randevu bulunamadı.");
     }
     const appointment = appointmentSnap.data()!;
+    // Grup randevusunu alan kişi iptal edince arkadaş randevuları da boşalır.
+    const companionIds = partyCompanionIds(appointment);
+    const companionSnaps = companionIds.length
+      ? await tx.getAll(...companionIds.map((id) => db.doc(`businesses/${businessId}/appointments/${id}`)))
+      : [];
     if (actor.via === "account" && appointment.customerId !== actor.uid) {
       throw new HttpsError("permission-denied", "Bu randevu üzerinde işlem yetkiniz yok.");
     }
@@ -4249,11 +4322,20 @@ async function cancelAppointmentAsCustomer(input: {
       cancelledAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
+    const cancelledCompanions = companionSnaps.filter((snap) => snap.exists && ["pending", "confirmed"].includes(String(snap.data()?.status)));
+    cancelledCompanions.forEach((snap) => tx.update(snap.ref, {
+      status: "cancelled",
+      cancelledBy: "customer",
+      cancelledVia: actor.via,
+      cancellationReason: "Grup randevusunu alan kişi iptal etti.",
+      cancelledAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    }));
     const notificationRef = db.collection(`businesses/${businessId}/notifications`).doc();
     tx.set(notificationRef, {
       type: "appointment_cancelled",
       title: "Randevu müşteri tarafından iptal edildi",
-      body: `${String(appointment.customerName ?? "Müşteri")} randevusunu iptal etti.${reason ? ` Neden: ${reason}` : ""}`,
+      body: `${String(appointment.customerName ?? "Müşteri")} randevusunu iptal etti.${cancelledCompanions.length ? ` Birlikte gelecek ${cancelledCompanions.length} kişinin randevusu da iptal edildi.` : ""}${reason ? ` Neden: ${reason}` : ""}`,
       appointmentId,
       isRead: false,
       createdAt: FieldValue.serverTimestamp(),
@@ -4314,6 +4396,9 @@ async function rescheduleAppointmentCore(input: {
     }
   }
   if (customer) {
+    if (partyCompanionIds(appointment).length > 0) {
+      throw new HttpsError("failed-precondition", "Grup randevusunun saati buradan değiştirilemez. İptal edip yeni saat alabilir ya da işletmeyi arayabilirsiniz.");
+    }
     const policy = customerChangePolicy(context.business, appointment);
     if (!policy.canReschedule) throw new HttpsError("failed-precondition", policy.rescheduleBlockedReason!);
     if (context.business.allowOnlineBooking === false) {
@@ -4786,7 +4871,25 @@ export const getAvailableSlots = onCall(
     if (dayStart > Date.now() + maximumDays * 86_400_000 + 86_400_000) {
       throw new HttpsError("failed-precondition", "Bu tarih rezervasyon aralığının dışında.");
     }
-    const candidates = await loadBookingCandidates(businessId, serviceId, staffId, context, await bookingExtrasFrom(businessId, context, serviceId, data));
+    const extras = await bookingExtrasFrom(businessId, context, serviceId, data);
+    const candidates = await loadBookingCandidates(businessId, serviceId, staffId, context, extras);
+    // Grup randevusu: istemci "Kaç kişi?" seçimini yalnız maxPartySize ≥ 2 iken gösterir (eski sunucuda alan yok → gizli).
+    const groupAllowed = partyEnabled(context.business) && extras.durationMinutes === null;
+    const pool = groupAllowed ? await partyPoolFor(businessId, serviceId, staffId, context, candidates, extras.extras.length > 0) : [];
+    const maxPartySize = maxPartySizeFor(groupAllowed, pool.map((candidate) => slotCapacity(candidate.context.staff, context.business)));
+    const partySize = Math.min(normalizePartySize(data.partySize), maxPartySize);
+    const timeLabel = (millis: number) => new Intl.DateTimeFormat("tr-TR", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(millis));
+    if (partySize > 1) {
+      const rows = await activeAppointmentRows(businessId, dayStart, dayEnd);
+      return {
+        slots: partyDaySlots(candidates, pool, rows, date, dayStart, dayEnd, partySize)
+          .map((slot) => ({ startAtMillis: slot.startAtMillis, staffId: slot.staffId, label: timeLabel(slot.startAtMillis) })),
+        timeZone,
+        multiService: context.business.allowMultiServiceBooking !== false,
+        maxPartySize,
+        partySize,
+      };
+    }
 
     const candidateSlots = await Promise.all(candidates.map(async (candidate) => {
       const blocked = await appointmentWindows(businessId, dayStart, dayEnd, candidate.staffId);
@@ -4803,11 +4906,13 @@ export const getAvailableSlots = onCall(
       slots: slots.map((slot) => ({
         startAtMillis: slot.startAtMillis,
         staffId: slot.staffId,
-        label: new Intl.DateTimeFormat("tr-TR", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(slot.startAtMillis)),
+        label: timeLabel(slot.startAtMillis),
       })),
       timeZone,
       // İstemci "ek hizmet" seçimini yalnız bu sunucu sürümünü görünce açar (eski sürüm additionalServices'i yok sayardı).
       multiService: context.business.allowMultiServiceBooking !== false,
+      maxPartySize,
+      partySize: 1,
     };
   }
 );
@@ -4838,7 +4943,12 @@ export const getAvailableDates = onCall(
     const latestAllowed = addDaysToDateKey(localParts(new Date(), timeZone).dateKey, maximumDays);
     if (startDate > latestAllowed) return { dates: [], timeZone };
     const effectiveEndDate = endDate > latestAllowed ? latestAllowed : endDate;
-    const candidates = await loadBookingCandidates(businessId, serviceId, staffId, context, await bookingExtrasFrom(businessId, context, serviceId, data));
+    const extras = await bookingExtrasFrom(businessId, context, serviceId, data);
+    const candidates = await loadBookingCandidates(businessId, serviceId, staffId, context, extras);
+    const requestedParty = normalizePartySize(data.partySize);
+    const groupAllowed = requestedParty > 1 && partyEnabled(context.business) && extras.durationMinutes === null;
+    const pool = groupAllowed ? await partyPoolFor(businessId, serviceId, staffId, context, candidates, extras.extras.length > 0) : [];
+    const partySize = Math.min(requestedParty, maxPartySizeFor(groupAllowed, pool.map((candidate) => slotCapacity(candidate.context.staff, context.business))));
     const rangeStart = zonedTimeToMillis(startDate, 0, timeZone);
     const rangeEnd = zonedTimeToMillis(addDaysToDateKey(effectiveEndDate, 1), 0, timeZone);
     const appointmentSnapshot = await db.collection(`businesses/${businessId}/appointments`)
@@ -4864,6 +4974,10 @@ export const getAvailableDates = onCall(
       if (date > effectiveEndDate) break;
       const dayStart = zonedTimeToMillis(date, 0, timeZone);
       const dayEnd = zonedTimeToMillis(addDaysToDateKey(date, 1), 0, timeZone);
+      if (partySize > 1) {
+        dates.push({ date, slotCount: partyDaySlots(candidates, pool, activeAppointments, date, dayStart, dayEnd, partySize).length });
+        continue;
+      }
       const starts = new Set<number>();
       for (const candidate of candidates) {
         const blocked = activeAppointments
@@ -5022,6 +5136,26 @@ export const createAppointment = onCall(
       throw new HttpsError("failed-precondition", "Seçilen tarih rezervasyon aralığının dışında.");
     }
 
+    // Grup randevusu: arkadaşlar aynı saate, ana hizmetle, o saatte yeri olan uzmanlara ayrı randevu olarak yazılır.
+    // Eski istemciler partySize göndermez → 1.
+    const partySize = normalizePartySize(data.partySize);
+    const companionNames = normalizeCompanionNames(data.companionNames, partySize);
+    let partyPool: Array<{ staffId: string | null; context: BookingContext; durationMinutes: number; capacity: number }> = [];
+    if (partySize > 1) {
+      if (!partyEnabled(context.business)) {
+        throw new HttpsError("failed-precondition", "Bu işletme grup randevusu kabul etmiyor.");
+      }
+      const pool = await loadBookingCandidates(businessId, serviceId, null, context, NO_EXTRAS);
+      partyPool = pool
+        .filter((candidate) => buildSlots(candidate.context, selectedLocal.dateKey, candidate.staffId, []).includes(startAt.toMillis()))
+        .map((candidate) => ({
+          staffId: candidate.staffId,
+          context: candidate.context,
+          durationMinutes: normalizedBookingDuration(candidate.context.service.durationMinutes),
+          capacity: slotCapacity(candidate.context.staff, context.business),
+        }));
+    }
+
     const conflictQuery = appointments
       .where("startAt", ">=", Timestamp.fromMillis(dayStartMs - OVERLAP_LOOKBACK_MS))
       .where("startAt", "<", Timestamp.fromMillis(dayEndMs));
@@ -5042,6 +5176,7 @@ export const createAppointment = onCall(
 
     const result = await db.runTransaction(async (tx) => {
       const bookingLock = await tx.get(bookingLockRef);
+      let companionPlan: Array<{ staffId: string | null; context: BookingContext; endMillis: number; durationMinutes: number }> = [];
       {
         const conflictSnap = await tx.get(conflictQuery);
 
@@ -5056,6 +5191,33 @@ export const createAppointment = onCall(
             "already-exists",
             "Seçilen saat artık müsait değil."
           );
+        }
+
+        if (partySize > 1) {
+          // Her arkadaş için yeri olan uzman; aynı uzmana yığılmasın diye önce az atanan seçilir.
+          const startMillis = startAt.toMillis();
+          const added: DayAppointmentRow[] = [{ staffId, start: startMillis, end: endAt.toMillis() }];
+          const plan: typeof companionPlan = [];
+          for (let index = 0; index < partySize - 1; index += 1) {
+            const option = partyPool
+              .map((candidate) => {
+                const endMillis = startMillis + candidate.durationMinutes * 60_000;
+                const windows = [
+                  ...activeWindows(conflictSnap.docs, candidate.staffId),
+                  ...candidateWindows(added, candidate.staffId, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+                ];
+                const full = capacityFull(startMillis - bufferBefore * 60_000, endMillis + bufferAfter * 60_000, windows, candidate.capacity);
+                return { candidate, endMillis, full, used: added.filter((row) => row.staffId === candidate.staffId).length };
+              })
+              .filter((item) => !item.full)
+              .sort((a, b) => a.used - b.used)[0];
+            if (!option) {
+              throw new HttpsError("already-exists", `Seçilen saatte ${partySize} kişilik yer kalmadı. Başka bir saat seçin.`);
+            }
+            added.push({ staffId: option.candidate.staffId, start: startMillis, end: option.endMillis });
+            plan.push({ staffId: option.candidate.staffId, context: option.candidate.context, endMillis: option.endMillis, durationMinutes: option.candidate.durationMinutes });
+          }
+          companionPlan = plan;
         }
       }
 
@@ -5077,6 +5239,7 @@ export const createAppointment = onCall(
       } : null;
 
       const appointmentRef = appointments.doc();
+      const companionRefs = companionPlan.map(() => appointments.doc());
       if (campaignPrize) {
         tx.update(prizeCandidate!.doc.ref, { status: "reserved", appointmentId: appointmentRef.id, reservedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
       }
@@ -5113,9 +5276,42 @@ export const createAppointment = onCall(
         additionalServices,
         serviceDurationMinutes: durationMinutes,
         ...(campaignPrize ? { campaignPrize } : {}),
+        ...(companionRefs.length ? { party: { groupId: appointmentRef.id, size: partySize, role: "primary", index: 1, companionIds: companionRefs.map((ref) => ref.id) } } : {}),
         source: "online",
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
+      });
+
+      // Arkadaş randevuları: telefon/bağlantı yok → onay SMS'i, hatırlatma ve müşteri kartı yalnız randevuyu alan kişiye.
+      companionPlan.forEach((item, index) => {
+        const price = appointmentPriceSnapshot(item.context.service, context.variant);
+        tx.set(companionRefs[index], {
+          businessId,
+          staffId: item.staffId,
+          serviceId,
+          customerId: `guest_${companionRefs[index].id}`,
+          customerName: companionDisplayName(customerName, companionNames[index] ?? "", index),
+          customerPhone: null,
+          customerEmail: null,
+          customerNotify: false,
+          startAt,
+          endAt: Timestamp.fromMillis(item.endMillis),
+          status: "confirmed",
+          paymentStatus: "unpaid",
+          notes: `${customerName} ile birlikte geliyor (${partySize} kişilik grup randevusu, iletişim: ${customerPhone}).`,
+          serviceName: serviceDisplayName(String(serviceData.name ?? ""), context.variant),
+          staffName: item.context.staff ? String(item.context.staff.fullName ?? "") : String(context.business.name ?? "İşletme"),
+          ...price,
+          ...serviceTranslationsField(context.baseService, context.variant),
+          primaryServicePrice: price.servicePrice,
+          primaryServiceDurationMinutes: item.durationMinutes,
+          additionalServices: [],
+          serviceDurationMinutes: item.durationMinutes,
+          party: { groupId: appointmentRef.id, size: partySize, role: "companion", index: index + 2, bookerName: customerName },
+          source: "online",
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
       });
 
       // Create public token mapping for /randevu/[token] access
@@ -5127,12 +5323,14 @@ export const createAppointment = onCall(
       });
       tx.update(verificationRef, { verified: false, consumedAt: FieldValue.serverTimestamp() });
 
-      return { id: appointmentRef.id, campaignPrize };
+      return { id: appointmentRef.id, campaignPrize, companions: companionPlan.map((item) => item.context.staff ? String(item.context.staff.fullName ?? "") : "") };
     });
 
     return {
       success: true,
       appointmentId: result.id,
+      partySize: result.companions.length + 1,
+      companionStaffNames: result.companions,
       publicToken,
       campaignPrize: result.campaignPrize ? { text: result.campaignPrize.text, code: result.campaignPrize.code, estimatedDiscount: result.campaignPrize.estimatedDiscount } : null,
     };

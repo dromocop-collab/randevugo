@@ -686,5 +686,7 @@
   "Açıkken müşteri tek randevuda ana hizmetin yanına ek hizmet seçebilir (ör. saç kesimi + sakal). Süre ve fiyat toplanır, hepsini aynı uzman art arda yapar.": "When on, customers can add extra services to a single booking (e.g. haircut + beard). Durations and prices are added up, and the same specialist does them back to back.",
   "Hizmetteki gibi ({type})": "Same as service ({type})",
   "Bu uzmanda fiyat gösterilmez; kesin tutarı iş bitince girersiniz.": "No price is shown for this specialist; you enter the final amount when the job is done.",
-  "En yüksek fiyat, en düşük fiyattan az olamaz.": "The highest price can't be lower than the lowest price."
+  "En yüksek fiyat, en düşük fiyattan az olamaz.": "The highest price can't be lower than the lowest price.",
+  "Grup randevusu (2–3 kişi)": "Group booking (2–3 people)",
+  "Açıkken müşteri arkadaşlarıyla aynı saate birlikte randevu alabilir. Her kişi ayrı randevu olur ve o saatte boş olan uzmana atanır; ekipte aynı anda yeterli yer yoksa seçenek görünmez.": "When on, customers can book the same time together with friends. Each person gets a separate appointment with a specialist who is free then; if the team has no room at once, the option is hidden."
 }

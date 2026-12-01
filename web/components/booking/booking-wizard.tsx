@@ -197,6 +197,10 @@ export function BookingWizard(props: Props) {
   const [extrasExpanded, setExtrasExpanded] = useState(false);
   // Sunucu ek hizmeti destekliyor mu? (getAvailableSlots yanıtındaki multiService; eski sürümde yok → bölüm gizli)
   const [serverMultiService, setServerMultiService] = useState(false);
+  // Grup randevusu: kaç kişi (randevuyu alan dahil) ve sunucunun izin verdiği üst sınır (eski sunucu / kapalı → 1).
+  const [partySize, setPartySize] = useState(1);
+  const [serverMaxParty, setServerMaxParty] = useState(1);
+  const [companionNames, setCompanionNames] = useState<string[]>(["", ""]);
   const [staffId, setStaffId] = useState(props.preselectedStaffId ?? "");
   const [anyStaff, setAnyStaff] = useState(false);
   const [appointmentsDate, setAppointmentsDate] = useState(() => {
@@ -245,7 +249,7 @@ export function BookingWizard(props: Props) {
   const focusHeadingRef = useRef(false);
 
   const extrasKey = extraIds.map((id) => `${id}~${extraVariants[id] ?? ""}`).join(",");
-  const selectionKey = `${serviceId}:${variantId}:${staffId}:${extrasKey}`;
+  const selectionKey = `${serviceId}:${variantId}:${staffId}:${extrasKey}:${partySize}`;
   useEffect(() => {
     availabilitySelectionRef.current = selectionKey;
   }, [selectionKey]);
@@ -306,6 +310,8 @@ export function BookingWizard(props: Props) {
     durationMinutes: number;
     priceLabel: string;
     campaignPrize: { text: string; code: string | null; estimatedDiscount: number } | null;
+    partySize: number;
+    companionStaffNames: string[];
   } | null>(null);
 
   useEffect(() => {
@@ -382,8 +388,14 @@ export function BookingWizard(props: Props) {
       setSlotsLoading(true);
       setAvailableSlots([]);
       return listAvailableSlotsWithMeta({ businessId: props.businessId, serviceId, ...(bookedVariantId ? { variantId: bookedVariantId } : {}), staffId, date: appointmentsDate,
-        ...(extraSelections.length ? { additionalServices: extraSelections } : {}) }).then((result) => {
-        if (!cancelled) setServerMultiService(result.multiService);
+        ...(extraSelections.length ? { additionalServices: extraSelections } : {}),
+        ...(partySize > 1 ? { partySize } : {}) }).then((result) => {
+        if (!cancelled) {
+          setServerMultiService(result.multiService);
+          setServerMaxParty(result.maxPartySize);
+          // Seçilen uzman/hizmette grup sınırı düştüyse seçim sınıra çekilir (saatler yeniden yüklenir).
+          if (partySize > result.maxPartySize) setPartySize(result.maxPartySize);
+        }
         return result.slots;
       });
     })
@@ -403,12 +415,12 @@ export function BookingWizard(props: Props) {
       })
       .finally(() => { if (!cancelled) setSlotsLoading(false); });
     return () => { cancelled = true; };
-  }, [appointmentsDate, bookedVariantId, extraSelections, props.businessId, props.preselectedDate, props.preselectedStartAtMillis, serviceId, serviceReady, staffId]);
+  }, [appointmentsDate, bookedVariantId, extraSelections, partySize, props.businessId, props.preselectedDate, props.preselectedStartAtMillis, serviceId, serviceReady, staffId]);
 
   // Tarih müsaitliği: aralıklar birleştirilerek saklanır (şerit + aylık takvim aynı veriyi kullanır).
   const loadDateAvailability = useCallback(async (startDate: string, endDate: string) => {
     if (!serviceId || !serviceReady || endDate < startDate) return;
-    const key = `${serviceId}:${bookedVariantId ?? ""}:${staffId}:${extrasKey}`;
+    const key = `${serviceId}:${bookedVariantId ?? ""}:${staffId}:${extrasKey}:${partySize}`;
     const requestKey = `${key}|${startDate}|${endDate}`;
     if (requestedRangesRef.current.has(requestKey)) return;
     requestedRangesRef.current.add(requestKey);
@@ -422,6 +434,7 @@ export function BookingWizard(props: Props) {
         startDate,
         endDate,
         ...(extraSelections.length ? { additionalServices: extraSelections } : {}),
+        ...(partySize > 1 ? { partySize } : {}),
       });
       if (availabilitySelectionRef.current !== key) return;
       const counts: Record<string, number> = {};
@@ -445,7 +458,7 @@ export function BookingWizard(props: Props) {
     } finally {
       setDatesLoadingCount((count) => Math.max(0, count - 1));
     }
-  }, [bookedVariantId, extraSelections, extrasKey, props.businessId, props.preselectedDate, serviceId, serviceReady, staffId]);
+  }, [bookedVariantId, extraSelections, extrasKey, partySize, props.businessId, props.preselectedDate, serviceId, serviceReady, staffId]);
 
   const money = useCallback((value: number) => formatPrice(value, intlLocale), [intlLocale]);
   const serviceTitle = (service: Service) => displayName(localizedServiceName(service, locale));
@@ -487,6 +500,8 @@ export function BookingWizard(props: Props) {
       : selectedVariant ? combinedPriceLabel(combinePriceParts([servicePricePart(primary, selectedVariant)]), t, money) : servicePriceLabel(primary, t, money);
     return { minutes, label };
   };
+  /** Gönderilecek kişi sayısı (sunucunun bu hizmet/uzman için izin verdiği sınırda). */
+  const party = Math.max(1, Math.min(partySize, serverMaxParty));
   const normalizedCustomerPhone = normalizeTurkishPhone(customerPhone);
   const phoneValid = isValidTurkishPhone(customerPhone);
   const emailValid = isValidOptionalEmail(customerEmail);
@@ -784,6 +799,7 @@ export function BookingWizard(props: Props) {
         // Her zaman gönderilir (boş olsa da): sunucu zorunlu ek alanları ancak anahtar varsa denetler.
         customFields: buildCustomFieldPayload(bookingFields.customFields, bookedServiceIds, customValues),
         ...(extraSelections.length ? { additionalServices: extraSelections } : {}),
+        ...(party > 1 ? { partySize: party, companionNames: companionNames.slice(0, party - 1).map((name) => name.trim()) } : {}),
       });
 
       const isGuest = !user;
@@ -807,6 +823,8 @@ export function BookingWizard(props: Props) {
         durationMinutes: selectedDuration,
         priceLabel: selectedPriceLabel,
         campaignPrize: createdAppointment.campaignPrize,
+        partySize: createdAppointment.partySize,
+        companionStaffNames: createdAppointment.companionStaffNames,
       });
       setDirection("forward");
       setStep("success");
@@ -894,9 +912,13 @@ export function BookingWizard(props: Props) {
               <SummaryRow icon={Building2} label={t("İşletme")} value={props.businessName} index={0} />
               <SummaryRow icon={WandSparkles} label={t("Hizmet")} value={successData.serviceName} index={1} />
               <SummaryRow icon={UserRound} label={t("Uzman")} value={successData.staffName} index={2} />
-              <SummaryRow icon={Navigation} label={t("Adres")} value={props.businessAddress} index={3} />
+              {successData.partySize > 1 && (
+                <SummaryRow icon={UsersRound} label={t("Grup")} index={3}
+                  value={[t("{count} kişi aynı saatte", { count: successData.partySize }), successData.companionStaffNames.filter(Boolean).length ? t("Arkadaşlarınızın uzmanı: {names}", { names: successData.companionStaffNames.filter(Boolean).map(displayName).join(", ") }) : ""].filter(Boolean).join(" · ")} />
+              )}
+              <SummaryRow icon={Navigation} label={t("Adres")} value={props.businessAddress} index={successData.partySize > 1 ? 4 : 3} />
             </div>
-            <div className={s.total}><span>{t("Toplam tutar")}</span><b>{successData.priceLabel}</b></div>
+            <div className={s.total}><span>{successData.partySize > 1 ? t("Kişi başı tutar") : t("Toplam tutar")}</span><b>{successData.priceLabel}</b></div>
             {successData.campaignPrize && (
               <p className={s.prizeApplied} role="status">
                 <Sparkles size={16} aria-hidden="true" />
@@ -1163,6 +1185,25 @@ export function BookingWizard(props: Props) {
             <StepHead headingRef={headingRef} icon={CalendarDays} title={t("Ne zaman uygunsunuz?")} text={t("Günü seçin, ardından size uyan saate dokunun.")} />
             {selectedService && <div className={s.context}><WandSparkles size={16} /><span><b>{servicesTitle}</b> · {formatServiceDuration(selectedDuration, t)}{staffLabel ? ` · ${staffLabel}` : ""}</span></div>}
 
+            {serverMaxParty > 1 && (
+              <div className={s.section}>
+                <div className={s.sectionHead}>
+                  <span className={s.sectionTitle} id="booking-party-title">{t("Kaç kişi?")}</span>
+                </div>
+                <div className={s.partyRow} role="radiogroup" aria-labelledby="booking-party-title">
+                  {[1, 2, 3].filter((count) => count <= serverMaxParty).map((count) => (
+                    <button key={count} type="button" role="radio" aria-checked={party === count}
+                      className={`${s.partyBtn} ${party === count ? s.partyBtnOn : ""}`}
+                      onClick={() => { if (party !== count) { setPartySize(count); setSlot(""); } }}>
+                      {count === 1 ? <UserRound size={17} aria-hidden="true" /> : <UsersRound size={17} aria-hidden="true" />}
+                      <span>{count === 1 ? t("Sadece ben") : t("{count} kişi", { count })}</span>
+                    </button>
+                  ))}
+                </div>
+                {party > 1 && <p className={s.partyNote}>{t("Arkadaşlarınız da aynı hizmeti alır. Saatler {count} kişinin aynı anda sığdığı saatlerdir; her kişiye o saatte boş bir uzman atanır.", { count: party })}</p>}
+              </div>
+            )}
+
             <div className={s.section}>
               <div className={s.sectionHead}>
                 <span className={s.sectionTitle}>{t("Tarih")} <b>{format(dateFromIso(appointmentsDate), "MMMM yyyy", { locale: dateLocale })}</b></span>
@@ -1304,6 +1345,29 @@ export function BookingWizard(props: Props) {
                   {infoTouched && !emailValid && <p id="booking-email-error" className={s.error}><AlertCircle size={14} /> {t("Geçerli bir e-posta adresi girin veya alanı boş bırakın.")}</p>}
                 </div>
               )}
+              {party > 1 && (
+                <div className={s.field}>
+                  <span className={s.fieldLabel} id="booking-companions-title">{t("Birlikte gelecekler")} <small>{t("İsteğe bağlı")}</small></span>
+                  <div className={s.partyNames} role="group" aria-labelledby="booking-companions-title">
+                    {Array.from({ length: party - 1 }, (_, index) => (
+                      <div key={index} className={s.inputWrap}>
+                        <UsersRound size={18} />
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          maxLength={80}
+                          value={companionNames[index] ?? ""}
+                          onChange={(event) => setCompanionNames((previous) => previous.map((name, i) => (i === index ? event.target.value : name)))}
+                          placeholder={t("{number}. kişinin adı", { number: index + 2 })}
+                          aria-label={t("{number}. kişinin adı", { number: index + 2 })}
+                          className={s.input}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <p className={s.partyNote}>{t("Onay ve hatırlatma mesajları yalnız sizin telefonunuza gelir.")}</p>
+                </div>
+              )}
               {customFieldsForService.length > 0 && (
                 <CustomFieldInputs
                   fields={customFieldsForService}
@@ -1440,6 +1504,8 @@ export function BookingWizard(props: Props) {
                   onEdit={() => jumpTo("service")} />
                 {activeSteps.includes("staff") && <SummaryRow icon={UserRound} label={t("Uzman")} value={staffLabel || t("İşletme")} index={1} onEdit={() => jumpTo("staff")} />}
                 <SummaryRow icon={CalendarDays} label={t("Tarih ve saat")} value={`${appointmentsDate.split("-").reverse().join(".")} · ${slot}`} index={2} onEdit={() => jumpTo("datetime")} />
+                {party > 1 && <SummaryRow icon={UsersRound} label={t("Kişi sayısı")} index={2} onEdit={() => jumpTo("datetime")}
+                  value={[t("{count} kişi", { count: party }), ...companionNames.slice(0, party - 1).map((name) => name.trim()).filter(Boolean)].join(" · ")} />}
                 {bookingFields.collectName && <SummaryRow icon={UserRound} label={t("Ad Soyad")} value={customerName} index={3} onEdit={() => jumpTo("info")} />}
                 <SummaryRow icon={Phone} label={t("Telefon")} value={customerPhone} index={4} verified />
                 {bookingFields.collectEmail && customerEmail && <SummaryRow icon={Mail} label={t("E-posta")} value={customerEmail} index={5} />}

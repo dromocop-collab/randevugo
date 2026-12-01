@@ -113,6 +113,10 @@ export interface AppointmentCreateInput {
   customFields?: Record<string, string | number | boolean>;
   /** Ana hizmetin yanına seçilen ek hizmetler (tek randevuda art arda yapılır). */
   additionalServices?: Array<{ serviceId: string; variantId?: string }>;
+  /** Grup randevusu: randevuyu alan dahil kişi sayısı (2–3). Arkadaşlar aynı saate ayrı randevu alır. */
+  partySize?: number;
+  /** Arkadaş adları (isteğe bağlı, partySize − 1 kadar). */
+  companionNames?: string[];
 }
 
 export interface DashboardAppointmentCreateInput {

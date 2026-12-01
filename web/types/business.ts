@@ -110,6 +110,8 @@ export interface Business extends EntityBase {
   allowOnlineBooking?: boolean;
   /** Müşteri tek randevuda birden fazla hizmet seçebilir mi? (yoksa açık) */
   allowMultiServiceBooking?: boolean;
+  /** Müşteri aynı saate kendisiyle birlikte 2–3 kişilik grup randevusu alabilir mi? (yoksa açık) */
+  allowGroupBooking?: boolean;
   onboardingGoals?: string[];
   appointmentManagers?: "owner" | "team";
   dailyAppointmentVolume?: "0-5" | "6-10" | "11-20" | "21+";

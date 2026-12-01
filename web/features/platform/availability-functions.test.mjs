@@ -287,6 +287,70 @@ test("staff capacity: 'aynı anda kaç randevu' allows parallel bookings up to t
   assert.equal(slots.some((slot) => slot.startAtMillis === at(11) + 15 * 60_000), false);
 });
 
+test("group booking: 2-3 people at the same time spread over free staff; booker cancel cancels the group", async () => {
+  const booker = await client("party-booker");
+  const owner = await client("party-owner");
+  const businessId = "party-business";
+  const dateKey = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  const at = (hour) => Date.parse(`${dateKey}T${String(hour - 3).padStart(2, "0")}:00:00.000Z`);
+  await db.doc(`businesses/${businessId}`).set({ name: "Grup İşletmesi", slug: businessId, ownerUid: owner.uid,
+    status: "active", isPublished: true, isSuspended: false, timeZone: "Europe/Istanbul",
+    minimumBookingNoticeMinutes: 30, slotIntervalMinutes: 15, maximumBookingDaysAhead: 30 });
+  await db.doc(`subscriptions/${businessId}`).set({ businessId, userId: owner.uid, status: "active", accessMode: "lifetime", isLifetime: true });
+  await db.doc(`businesses/${businessId}/staff/ali`).set({ fullName: "Ali", isActive: true, serviceIds: [], specialtyCategoryIds: [], workingHours: [] });
+  await db.doc(`businesses/${businessId}/staff/veli`).set({ fullName: "Veli", isActive: true, serviceIds: [], specialtyCategoryIds: [], workingHours: [] });
+  await Promise.all(Array.from({ length: 7 }, (_, day) =>
+    db.doc(`businesses/${businessId}/workingHours/${day}`).set({ day, isOpen: true, start: "09:00", end: "20:00" })));
+  await db.doc(`businesses/${businessId}/services/kesim`).set({ name: "Kesim", isActive: true, isBookableOnline: true,
+    price: 300, durationMinutes: 30, category: "hair" });
+  // Veli 12:00'de dolu → 2 kişilik grup 12:00'yi alamaz.
+  await db.doc(`businesses/${businessId}/appointments/veli-busy`).set({ businessId, serviceId: "kesim", staffId: "veli",
+    status: "confirmed", customerId: "x", startAt: Timestamp.fromMillis(at(12)), endAt: Timestamp.fromMillis(at(12) + 30 * 60_000) });
+
+  const slots = async (extra) => (await booker.call("getAvailableSlots", { businessId, serviceId: "kesim", date: dateKey, ...extra })).data;
+  const single = await slots({});
+  assert.equal(single.maxPartySize, 2, "two staff with capacity 1 → groups of 2");
+  assert.equal(single.slots.some((slot) => slot.startAtMillis === at(12)), true, "single booking still sees 12:00 (Ali free)");
+  const pair = await slots({ partySize: 2 });
+  assert.equal(pair.partySize, 2);
+  assert.equal(pair.slots.some((slot) => slot.startAtMillis === at(12)), false, "group of 2 cannot fit at 12:00");
+  assert.equal(pair.slots.some((slot) => slot.startAtMillis === at(11)), true);
+  // Ali seçilse de arkadaş Veli'ye gider.
+  assert.equal((await slots({ partySize: 2, staffId: "ali" })).slots.some((slot) => slot.startAtMillis === at(11)), true);
+  const dates = (await booker.call("getAvailableDates", { businessId, serviceId: "kesim", startDate: dateKey, endDate: dateKey, partySize: 2 })).data.dates;
+  assert.equal(dates[0].slotCount, pair.slots.length, "calendar counts group slots");
+
+  await db.doc("verificationCodes/+905551130011").set({ verified: true, verifiedAt: Timestamp.now() });
+  await assert.rejects(booker.call("createAppointment", { businessId, staffId: "ali", serviceId: "kesim", customerName: "Ayşe Yılmaz",
+    customerPhone: "+905551130011", startAtMillis: at(12), partySize: 2 }), /2 kişilik yer kalmadı/);
+  await db.doc("verificationCodes/+905551130011").set({ verified: true, verifiedAt: Timestamp.now() });
+  const created = (await booker.call("createAppointment", { businessId, staffId: "ali", serviceId: "kesim", customerName: "Ayşe Yılmaz",
+    customerPhone: "+905551130011", startAtMillis: at(11), partySize: 2, companionNames: ["Zeynep"] })).data;
+  assert.equal(created.partySize, 2);
+  const primary = (await db.doc(`businesses/${businessId}/appointments/${created.appointmentId}`).get()).data();
+  assert.equal(primary.staffId, "ali");
+  assert.equal(primary.party.role, "primary");
+  assert.equal(primary.party.companionIds.length, 1);
+  const companion = (await db.doc(`businesses/${businessId}/appointments/${primary.party.companionIds[0]}`).get()).data();
+  assert.equal(companion.staffId, "veli");
+  assert.equal(companion.customerName, "Zeynep");
+  assert.equal(companion.customerPhone, null, "companion gets no SMS");
+  assert.equal(companion.startAt.toMillis(), at(11));
+  assert.equal((await slots({})).slots.some((slot) => slot.startAtMillis === at(11)), false, "both staff now busy at 11:00");
+
+  // Müşteri saat değiştiremez, iptal edince grup boşalır.
+  await assert.rejects(booker.call("manageAppointmentByToken", { action: "reschedule", publicToken: created.publicToken, startAtMillis: at(14) }), /Grup randevusu/);
+  await booker.call("manageAppointmentByToken", { action: "cancel", publicToken: created.publicToken });
+  assert.equal((await db.doc(`businesses/${businessId}/appointments/${primary.party.companionIds[0]}`).get()).data().status, "cancelled");
+
+  // İşletme grup randevusunu kapatırsa seçim gizlenir ve sunucu reddeder.
+  await db.doc(`businesses/${businessId}`).update({ allowGroupBooking: false });
+  assert.equal((await slots({ partySize: 2 })).maxPartySize, 1);
+  await db.doc("verificationCodes/+905551130011").set({ verified: true, verifiedAt: Timestamp.now() });
+  await assert.rejects(booker.call("createAppointment", { businessId, staffId: "ali", serviceId: "kesim", customerName: "Ayşe Yılmaz",
+    customerPhone: "+905551130011", startAtMillis: at(15), partySize: 2 }), /grup randevusu kabul etmiyor/);
+});
+
 test.after(async () => {
   await Promise.all(apps.map((app) => deleteApp(app)));
   await deleteAdminApp(adminApp);

@@ -951,5 +951,18 @@
   "İşletme yaklaşık {count} dk gecikmeli": "The business is running about {count} min late",
   "İşletmeye tek dokunuşla haber ver": "Let the business know in one tap",
   "İşletmeye yolda olduğun iletildi.": "The business knows you're on your way.",
-  "İşletmeye {count} dk gecikeceğin iletildi.": "The business knows you'll be {count} min late."
+  "İşletmeye {count} dk gecikeceğin iletildi.": "The business knows you'll be {count} min late.",
+  "Grup": "Group",
+  "{count} kişi aynı saatte": {
+    "one": "{count} person at the same time",
+    "other": "{count} people at the same time"
+  },
+  "Arkadaşlarınızın uzmanı: {names}": "Your friends' specialists: {names}",
+  "Kişi başı tutar": "Price per person",
+  "Kaç kişi?": "How many people?",
+  "Sadece ben": "Just me",
+  "Arkadaşlarınız da aynı hizmeti alır. Saatler {count} kişinin aynı anda sığdığı saatlerdir; her kişiye o saatte boş bir uzman atanır.": "Your friends get the same service. Times shown fit all {count} people at once; each person is assigned a free specialist at that time.",
+  "Birlikte gelecekler": "Coming with you",
+  "{number}. kişinin adı": "Person {number}'s name",
+  "Onay ve hatırlatma mesajları yalnız sizin telefonunuza gelir.": "Confirmation and reminder messages are sent only to your phone."
 }
