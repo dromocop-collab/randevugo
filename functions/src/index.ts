@@ -3678,6 +3678,47 @@ function overlaps(start: number, end: number, blocked: AppointmentWindow): boole
   return start < blocked.end && blocked.start < end;
 }
 
+/**
+ * Aynı saate kaç randevu alınabilir: Çalışanlar › "Aynı anda kaç randevu?" (staff.appointmentCapacity, 1–3).
+ * Personelsiz randevuda işletmenin appointmentCapacity değeri; ikisi de yoksa 1 (eski davranış).
+ */
+function slotCapacity(staff: FirebaseFirestore.DocumentData | null | undefined, business?: FirebaseFirestore.DocumentData | null): number {
+  const raw = staff ? staff.appointmentCapacity : business?.appointmentCapacity;
+  return Math.max(1, Math.min(20, Math.floor(numberOr(raw, 1))));
+}
+
+/** [start, end) aralığında aynı anda süren en fazla randevu sayısı (yan yana olan randevular üst üste sayılmaz). */
+function peakOverlap(start: number, end: number, windows: AppointmentWindow[]): number {
+  const events: Array<[number, number]> = [];
+  for (const item of windows) {
+    if (!overlaps(start, end, item)) continue;
+    events.push([Math.max(start, item.start), 1], [Math.min(end, item.end), -1]);
+  }
+  events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let current = 0;
+  let peak = 0;
+  for (const [, delta] of events) { current += delta; peak = Math.max(peak, current); }
+  return peak;
+}
+
+/** Aralık dolu mu: aynı anda süren randevu sayısı kapasiteye ulaştıysa yeni randevu sığmaz. */
+function capacityFull(start: number, end: number, windows: AppointmentWindow[], capacity: number): boolean {
+  return peakOverlap(start, end, windows) >= capacity;
+}
+
+/** Transaction'daki gün randevularından çakışma penceresi (aynı çalışan ya da çalışansız; düzenlenen randevu hariç). */
+function activeWindows(docs: FirebaseFirestore.QueryDocumentSnapshot[], staffId: string | null, exceptId?: string): AppointmentWindow[] {
+  return docs.flatMap((doc) => {
+    if (exceptId && doc.id === exceptId) return [];
+    const item = doc.data();
+    if (!["pending", "confirmed"].includes(String(item.status ?? ""))) return [];
+    if (staffId && item.staffId && item.staffId !== staffId) return [];
+    const s = (item.startAt as Timestamp | undefined)?.toMillis();
+    const e = (item.endAt as Timestamp | undefined)?.toMillis();
+    return s !== undefined && e !== undefined ? [{ start: s, end: e }] : [];
+  });
+}
+
 async function loadBookingContext(
   businessId: string,
   serviceId: string,
@@ -3960,6 +4001,7 @@ function buildSlots(
   const bufferAfter = Math.max(0, numberOr(context.business.bufferAfterMinutes, numberOr(context.business.appointmentBufferMinutes, 0)));
   const notice = Math.max(0, numberOr(context.business.minimumBookingNoticeMinutes, 30));
   const minimumStart = Date.now() + notice * 60_000;
+  const capacity = slotCapacity(context.staff, context.business);
   const staffBreaks = Array.isArray(context.staff?.breakSchedule)
     ? context.staff.breakSchedule
       .filter((item: FirebaseFirestore.DocumentData) => numberOr(item.day, -1) === weekday)
@@ -3980,7 +4022,7 @@ function buildSlots(
     const end = start + duration * 60_000;
     if (start < minimumStart) continue;
     if (breaks.some((item) => minute < item.end && item.start < minute + duration + bufferAfter)) continue;
-    if (blocked.some((item) => overlaps(start - bufferBefore * 60_000, end + bufferAfter * 60_000, item))) continue;
+    if (capacityFull(start - bufferBefore * 60_000, end + bufferAfter * 60_000, blocked, capacity)) continue;
     slots.push(start);
   }
   return slots;
@@ -4323,17 +4365,8 @@ async function rescheduleAppointmentCore(input: {
     const conflictSnapshot = await tx.get(conflicts);
     const bufferBefore = Math.max(0, numberOr(context.business.bufferBeforeMinutes, 0));
     const bufferAfter = Math.max(0, numberOr(context.business.bufferAfterMinutes, numberOr(context.business.appointmentBufferMinutes, 0)));
-    const collision = conflictSnapshot.docs.some((item) => {
-      if (item.id === appointmentId) return false;
-      const row = item.data();
-      if (!["pending", "confirmed"].includes(String(row.status))) return false;
-      if (staffId && row.staffId && row.staffId !== staffId) return false;
-      const existingStart = row.startAt as Timestamp | undefined;
-      const existingEnd = row.endAt as Timestamp | undefined;
-      return !!existingStart && !!existingEnd
-        && existingStart.toMillis() < endAt.toMillis() + bufferAfter * 60_000
-        && existingEnd.toMillis() > startAt.toMillis() - bufferBefore * 60_000;
-    });
+    const collision = capacityFull(startAt.toMillis() - bufferBefore * 60_000, endAt.toMillis() + bufferAfter * 60_000,
+      activeWindows(conflictSnapshot.docs, staffId, appointmentId), slotCapacity(context.staff, context.business));
     if (collision) throw new HttpsError("already-exists", "Seçilen saat artık müsait değil.");
     tx.set(bookingLockRef, { revision: Number(bookingLock.data()?.revision ?? 0) + 1,
       updatedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(dayEnd + 7 * 86_400_000) }, { merge: true });
@@ -5012,26 +5045,11 @@ export const createAppointment = onCall(
       {
         const conflictSnap = await tx.get(conflictQuery);
 
-        const activeStatuses = new Set(["pending", "confirmed"]);
         const bufferBefore = Math.max(0, numberOr(context.business.bufferBeforeMinutes, 0));
         const bufferAfter = Math.max(0, numberOr(context.business.bufferAfterMinutes, numberOr(context.business.appointmentBufferMinutes, 0)));
-        const hasConflict = conflictSnap.docs.some((doc) => {
-          const item = doc.data();
-          const existingStart = item.startAt as Timestamp | undefined;
-          const existingEnd = item.endAt as Timestamp | undefined;
-          const status = String(item.status ?? "");
-
-          if (!existingEnd || !existingStart) return false;
-          if (staffId && item.staffId && item.staffId !== staffId) return false;
-          // Only block on active (non-finished) appointments
-          if (!activeStatuses.has(status)) return false;
-
-          // True overlap: existing.start < new.end AND existing.end > new.start
-          return (
-            existingStart.toMillis() < endAt.toMillis() + bufferAfter * 60_000 &&
-            existingEnd.toMillis() > startAt.toMillis() - bufferBefore * 60_000
-          );
-        });
+        // Çalışanın "aynı anda kaç randevu" kapasitesi dolduysa saat alınamaz (varsayılan 1 = tek randevu).
+        const hasConflict = capacityFull(startAt.toMillis() - bufferBefore * 60_000, endAt.toMillis() + bufferAfter * 60_000,
+          activeWindows(conflictSnap.docs, staffId), slotCapacity(staffData, context.business));
 
         if (hasConflict) {
           throw new HttpsError(
@@ -5202,16 +5220,8 @@ export const createDashboardAppointment = onCall(
         tx.get(bookingLockRef),
         tx.get(conflictQuery),
       ]);
-      const hasConflict = conflictSnap.docs.some((document) => {
-        const item = document.data();
-        if (!["pending", "confirmed"].includes(String(item.status ?? ""))) return false;
-        if (staffId && item.staffId && item.staffId !== staffId) return false;
-        const existingStart = item.startAt as Timestamp | undefined;
-        const existingEnd = item.endAt as Timestamp | undefined;
-        return Boolean(existingStart && existingEnd &&
-          existingStart.toMillis() < endAt.toMillis() &&
-          existingEnd.toMillis() > startAt.toMillis());
-      });
+      const hasConflict = capacityFull(startAt.toMillis(), endAt.toMillis(),
+        activeWindows(conflictSnap.docs, staffId || null), slotCapacity(staff, business));
       if (hasConflict) throw new HttpsError("already-exists", "Bu saat dolu. Lütfen başka bir saat seçin.");
 
       const appointmentRef = appointments.doc();
@@ -5327,20 +5337,14 @@ export const updateAppointmentServices = onCall(
       next.setUTCDate(next.getUTCDate() + 1);
       const dayEndMs = zonedTimeToMillis(next.toISOString().slice(0, 10), 0, timeZone);
       const lockRef = db.doc(`businesses/${businessId}/bookingDayLocks/${local.dateKey}`);
-      const [lock, sameDay] = await Promise.all([
+      const staffId = String(appointment.staffId ?? "");
+      const [lock, sameDay, staffDoc] = await Promise.all([
         tx.get(lockRef),
         tx.get(appointments.where("startAt", ">=", Timestamp.fromMillis(dayStartMs - OVERLAP_LOOKBACK_MS)).where("startAt", "<", Timestamp.fromMillis(dayEndMs))),
+        staffId ? tx.get(db.doc(`businesses/${businessId}/staff/${staffId}`)) : Promise.resolve(null),
       ]);
-      const staffId = String(appointment.staffId ?? "");
-      const conflict = sameDay.docs.some((doc) => {
-        if (doc.id === appointmentId) return false;
-        const item = doc.data();
-        if (!["pending", "confirmed"].includes(String(item.status ?? ""))) return false;
-        if (staffId && item.staffId && item.staffId !== staffId) return false;
-        const s = (item.startAt as Timestamp | undefined)?.toMillis();
-        const e = (item.endAt as Timestamp | undefined)?.toMillis();
-        return s !== undefined && e !== undefined && s < endAt.toMillis() && e > startAt.toMillis();
-      });
+      const conflict = capacityFull(startAt.toMillis(), endAt.toMillis(),
+        activeWindows(sameDay.docs, staffId || null, appointmentId), slotCapacity(staffDoc?.data() ?? null, business));
       if (conflict) throw new HttpsError("already-exists", "Ek hizmetlerle randevu bir sonraki randevuyla çakışıyor. Süreyi kısaltın veya randevuyu taşıyın.");
       tx.set(lockRef, {
         revision: Number(lock.data()?.revision ?? 0) + 1,
@@ -5440,15 +5444,8 @@ export const updateDashboardAppointment = onCall(
         sum + Math.max(0, numberOr((item as Record<string, unknown> | null)?.durationMinutes, 0)), 0);
       const totalDuration = durationMinutes + additionalDuration;
       const endAt = Timestamp.fromMillis(data.startAtMillis + totalDuration * 60_000);
-      const hasConflict = conflictSnap.docs.some((document) => {
-        if (document.id === appointmentId) return false;
-        const item = document.data();
-        if (!["pending", "confirmed"].includes(String(item.status ?? ""))) return false;
-        if (staffId && item.staffId && item.staffId !== staffId) return false;
-        const existingStart = item.startAt as Timestamp | undefined;
-        const existingEnd = item.endAt as Timestamp | undefined;
-        return Boolean(existingStart && existingEnd && existingStart.toMillis() < endAt.toMillis() && existingEnd.toMillis() > startAt.toMillis());
-      });
+      const hasConflict = capacityFull(startAt.toMillis(), endAt.toMillis(),
+        activeWindows(conflictSnap.docs, staffId || null, appointmentId), slotCapacity(staff, business));
       if (hasConflict) throw new HttpsError("already-exists", "Bu saat dolu. Lütfen başka bir saat seçin.");
       tx.set(bookingLockRef, {
         revision: Number(bookingLock.data()?.revision ?? 0) + 1,

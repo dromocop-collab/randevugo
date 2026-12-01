@@ -250,6 +250,43 @@ test("service options set price and duration; old clients get the first option; 
   assert.equal(quote.servicePriceType, "quote");
 });
 
+test("staff capacity: 'aynı anda kaç randevu' allows parallel bookings up to the limit", async () => {
+  const booker = await client("capacity-booker");
+  const owner = await client("capacity-owner");
+  const businessId = "capacity-business";
+  const staffId = "staff-c";
+  const dateKey = new Date(Date.now() + 4 * 86_400_000).toISOString().slice(0, 10);
+  const at = (hour) => Date.parse(`${dateKey}T${String(hour - 3).padStart(2, "0")}:00:00.000Z`);
+  await db.doc(`businesses/${businessId}`).set({ name: "Kapasite İşletmesi", slug: businessId, ownerUid: owner.uid,
+    status: "active", isPublished: true, isSuspended: false, timeZone: "Europe/Istanbul",
+    minimumBookingNoticeMinutes: 30, slotIntervalMinutes: 15, maximumBookingDaysAhead: 30 });
+  await db.doc(`subscriptions/${businessId}`).set({ businessId, userId: owner.uid, status: "active", accessMode: "lifetime", isLifetime: true });
+  await db.doc(`businesses/${businessId}/staff/${staffId}`).set({ fullName: "Ali", isActive: true, serviceIds: [], specialtyCategoryIds: [],
+    workingHours: [], appointmentCapacity: 2 });
+  await Promise.all(Array.from({ length: 7 }, (_, day) =>
+    db.doc(`businesses/${businessId}/workingHours/${day}`).set({ day, isOpen: true, start: "09:00", end: "20:00" })));
+  await db.doc(`businesses/${businessId}/services/kesim`).set({ name: "Kesim", isActive: true, isBookableOnline: true,
+    price: 300, durationMinutes: 30, category: "hair" });
+  for (const phone of ["+905551120011", "+905551120012", "+905551120013"]) {
+    await db.doc(`verificationCodes/${phone}`).set({ verified: true, verifiedAt: Timestamp.now() });
+  }
+  const book = (phone) => booker.call("createAppointment", { businessId, staffId, serviceId: "kesim", customerName: "Test",
+    customerPhone: phone, startAtMillis: at(11) });
+  const hasEleven = async () => (await booker.call("getAvailableSlots", { businessId, serviceId: "kesim", staffId, date: dateKey }))
+    .data.slots.some((slot) => slot.startAtMillis === at(11));
+
+  await book("+905551120011");
+  assert.equal(await hasEleven(), true, "capacity 2: one booking leaves the slot open");
+  await book("+905551120012");
+  assert.equal(await hasEleven(), false, "capacity 2: two bookings fill the slot");
+  await assert.rejects(book("+905551120013"), "third parallel booking must be rejected");
+
+  // Kapasite 1'e düşerse (varsayılan) tek randevu bile saati doldurur.
+  await db.doc(`businesses/${businessId}/staff/${staffId}`).update({ appointmentCapacity: 1 });
+  const slots = (await booker.call("getAvailableSlots", { businessId, serviceId: "kesim", staffId, date: dateKey })).data.slots;
+  assert.equal(slots.some((slot) => slot.startAtMillis === at(11) + 15 * 60_000), false);
+});
+
 test.after(async () => {
   await Promise.all(apps.map((app) => deleteApp(app)));
   await deleteAdminApp(adminApp);
