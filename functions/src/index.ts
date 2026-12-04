@@ -13,7 +13,7 @@ import {
 import { HttpsError, onCall, onRequest, type CallableRequest } from "firebase-functions/v2/https";
 import { onDocumentCreated, onDocumentUpdated, onDocumentWritten } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { X509Certificate, createHash, randomUUID, randomInt, randomBytes } from "crypto";
+import { X509Certificate, createHash, randomUUID, randomInt, randomBytes, timingSafeEqual } from "crypto";
 import { defineSecret } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import { ACTIVE_QUEUE_STATUSES, canTransitionQueue, isActiveQueueStatus, isQueueStatus, isSameActiveJoin, liveOperationsGate, liveQueueGate, operatorQueueTransitions, queueIntakeOpen, validateQueueSelection, type QueueStatus } from "./live-queue-domain.js";
@@ -3448,6 +3448,59 @@ export const sendPlatformPush = onCall(
       createdAt: FieldValue.serverTimestamp(),
     });
     return { success: result.successCount > 0, platform, recipients: tokens.length, ...result };
+  }
+);
+
+// Yankare Medya Bildirim Merkezi köprüsü: yankaremedya.com.tr (dromocob) sunucusu bu uca paylaşılan anahtarla
+// "tüm kullanıcılara duyuru" gönderir. Gönderim sendPlatformPush ile aynı (FCM, geçersiz token temizliği) ve
+// notificationLogs'a kaydedilir. Sözleşme: POST { op: "ozet" | "gonder", baslik, mesaj, kid }.
+const YANKARE_KOPRU_ANAHTARI = defineSecret("YANKARE_KOPRU_ANAHTARI");
+function kopruYetkili(header: string | undefined, beklenen: string) {
+  const gelen = /^Bearer\s+(.+)$/i.exec(header ?? "")?.[1] ?? "";
+  if (!gelen || !beklenen) return false;
+  const a = createHash("sha256").update(gelen).digest(), b = createHash("sha256").update(beklenen).digest();
+  return timingSafeEqual(a, b);
+}
+async function kopruCihazlari() {
+  const devices = await db.collectionGroup("devices").get();
+  const adaylar = devices.docs.flatMap((document) => {
+    const data = document.data();
+    const platform = data.platform === "android" ? "android" as const : data.platform === "ios" ? "ios" as const : null;
+    const token = String(data.fcmToken ?? "");
+    return platform && token.length > 20 && data.enabled !== false ? [{ ref: document.ref, token, platform }] : [];
+  });
+  return [...new Map(adaylar.map((item) => [item.token, item])).values()];
+}
+export const yankareKopru = onRequest(
+  { region: "europe-west1", secrets: [YANKARE_KOPRU_ANAHTARI], timeoutSeconds: 300, memory: "512MiB", maxInstances: 2, invoker: "public" },
+  async (req, res) => {
+    if (req.method !== "POST") { res.status(405).json({ ok: false }); return; }
+    if (!kopruYetkili(req.get("authorization"), YANKARE_KOPRU_ANAHTARI.value())) { res.status(401).json({ ok: false, error: "UNAUTHORIZED" }); return; }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    try {
+      const cihazlar = await kopruCihazlari();
+      if (body.op === "ozet") {
+        res.json({ ok: true, cihaz: cihazlar.length, ios: cihazlar.filter((c) => c.platform === "ios").length, android: cihazlar.filter((c) => c.platform === "android").length });
+        return;
+      }
+      if (body.op !== "gonder") { res.status(400).json({ ok: false, error: "INVALID_OP" }); return; }
+      const baslik = String(body.baslik ?? "").trim().slice(0, 80);
+      const mesaj = String(body.mesaj ?? "").trim().slice(0, 500);
+      const kid = String(body.kid ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+      if (baslik.length < 2 || mesaj.length < 2) { res.status(400).json({ ok: false, error: "INVALID_CAMPAIGN" }); return; }
+      const sonuc = await sendTokenBatches(cihazlar, baslik, mesaj, { kind: "platform_announcement", destination: "discover", ...(kid ? { kid } : {}) });
+      await db.collection("notificationLogs").add({
+        audience: "platform", category: "service", platform: "all", destination: "discover", templateId: "yankare-kopru", title: baslik, body: mesaj,
+        senderUid: "yankare-kopru", yankareKampanya: kid || null, candidateDevices: cihazlar.length, targetPlatformDevices: cihazlar.length,
+        recipientDevices: cihazlar.length, ...sonuc,
+        status: cihazlar.length === 0 ? "no_recipients" : sonuc.failureCount === 0 ? "sent" : "partial",
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      res.json({ ok: true, eslesen: cihazlar.length, basarili: sonuc.successCount, basarisiz: sonuc.failureCount });
+    } catch (error) {
+      logger.error("yankareKopru", error);
+      res.status(500).json({ ok: false, error: "KOPRU_FAILED" });
+    }
   }
 );
 
