@@ -3475,7 +3475,7 @@ export const yankareKopru = onRequest(
   { region: "europe-west1", secrets: [YANKARE_KOPRU_ANAHTARI], timeoutSeconds: 300, memory: "512MiB", maxInstances: 2, invoker: "public" },
   async (req, res) => {
     if (req.method !== "POST") { res.status(405).json({ ok: false }); return; }
-    if (!kopruYetkili(req.get("authorization"), YANKARE_KOPRU_ANAHTARI.value())) { res.status(401).json({ ok: false, error: "UNAUTHORIZED" }); return; }
+    if (!kopruYetkili(req.get("x-yankare-anahtar") ? `Bearer ${req.get("x-yankare-anahtar")}` : req.get("authorization"), YANKARE_KOPRU_ANAHTARI.value())) { res.status(401).json({ ok: false, error: "UNAUTHORIZED" }); return; }
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       const cihazlar = await kopruCihazlari();
