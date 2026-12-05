@@ -1833,6 +1833,33 @@ export const adminUpdateReferrals = onCall(
   },
 );
 
+/** İşletme başvurusu onay/red. Callable ve Yankare köprüsü ortak kullanır. */
+async function isletmeOnayKarari(businessId: string, decision: string, note: unknown, uid: string) {
+  const businessRef = db.doc(`businesses/${businessId}`);
+  const business = await businessRef.get();
+  if (!business.exists) throw new HttpsError("not-found", "İşletme bulunamadı.");
+  const approved = decision === "approved";
+  const batch = db.batch();
+  batch.update(businessRef, {
+    status: approved ? "active" : "rejected",
+    approvalStatus: decision,
+    isPublished: approved,
+    reviewedBy: uid,
+    reviewedAt: FieldValue.serverTimestamp(),
+    adminNote: typeof note === "string" ? note.slice(0, 500) : "",
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  batch.set(db.doc(`businessApprovalRequests/${businessId}`), {
+    status: decision, reviewedBy: uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  batch.set(db.collection("platformAuditLogs").doc(), {
+    action: `business.${decision}`, businessId, actorUid: uid, createdAt: FieldValue.serverTimestamp(),
+  });
+  await batch.commit();
+  if (approved) await settleReferral(businessId).catch((error) => logger.warn("Davet ödülü işlenemedi", { businessId, error: String(error) }));
+  return { success: true, status: approved ? "active" : "rejected" };
+}
+
 export const reviewBusiness = onCall(
   { region: "europe-west1" },
   async (request) => {
@@ -1842,33 +1869,31 @@ export const reviewBusiness = onCall(
     const businessId = requireString(request.data?.businessId, "businessId");
     const decision = requireString(request.data?.decision, "decision");
     if (!["approved", "rejected"].includes(decision)) throw new HttpsError("invalid-argument", "Geçersiz onay kararı.");
-    const businessRef = db.doc(`businesses/${businessId}`);
-    const business = await businessRef.get();
-    if (!business.exists) throw new HttpsError("not-found", "İşletme bulunamadı.");
-    const approved = decision === "approved";
-    const batch = db.batch();
-    batch.update(businessRef, {
-      status: approved ? "active" : "rejected",
-      approvalStatus: decision,
-      isPublished: approved,
-      reviewedBy: uid,
-      reviewedAt: FieldValue.serverTimestamp(),
-      adminNote: typeof request.data?.note === "string" ? request.data.note.slice(0, 500) : "",
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    batch.set(db.doc(`businessApprovalRequests/${businessId}`), {
-      status: decision, reviewedBy: uid, reviewedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
-    batch.set(db.collection("platformAuditLogs").doc(), {
-      action: `business.${decision}`, businessId, actorUid: uid, createdAt: FieldValue.serverTimestamp(),
-    });
-    await batch.commit();
-    if (approved) await settleReferral(businessId).catch((error) => logger.warn("Davet ödülü işlenemedi", { businessId, error: String(error) }));
-    return { success: true, status: approved ? "active" : "rejected" };
+    return isletmeOnayKarari(businessId, decision, request.data?.note, uid);
   }
 );
 
 // Keşif/arama/sitemap görünürlüğü yalnızca bu callable ile değişir; istemci sunucu onaylı durumu tekrar okur.
+/** Keşif/arama görünürlüğü. Callable ve Yankare köprüsü ortak kullanır. */
+async function isletmeKesifGorunurluk(businessId: string, hidden: boolean, uid: string) {
+  const businessRef = db.doc(`businesses/${businessId}`);
+  const changed = await db.runTransaction(async (tx) => {
+    const business = await tx.get(businessRef);
+    if (!business.exists) throw new HttpsError("not-found", "İşletme bulunamadı.");
+    const previous = business.data()?.hiddenFromDiscovery === true;
+    if (previous === hidden) return false;
+    tx.update(businessRef, { hiddenFromDiscovery: hidden, updatedAt: FieldValue.serverTimestamp() });
+    tx.set(db.collection("platformAuditLogs").doc(), {
+      action: hidden ? "business.hidden_from_discovery" : "business.shown_in_discovery",
+      entityType: "business", entityId: businessId, businessId,
+      previousValue: previous, newValue: hidden,
+      actorUid: uid, createdAt: FieldValue.serverTimestamp(),
+    });
+    return true;
+  });
+  return { success: true, businessId, hiddenFromDiscovery: hidden, changed };
+}
+
 export const setBusinessDiscoveryVisibility = onCall(
   protectedCallableOptions,
   async (request) => {
@@ -1878,22 +1903,7 @@ export const setBusinessDiscoveryVisibility = onCall(
     const businessId = requireString(request.data?.businessId, "businessId");
     if (typeof request.data?.hidden !== "boolean") throw new HttpsError("invalid-argument", "hidden alanı true/false olmalıdır.");
     const hidden = request.data.hidden as boolean;
-    const businessRef = db.doc(`businesses/${businessId}`);
-    const changed = await db.runTransaction(async (tx) => {
-      const business = await tx.get(businessRef);
-      if (!business.exists) throw new HttpsError("not-found", "İşletme bulunamadı.");
-      const previous = business.data()?.hiddenFromDiscovery === true;
-      if (previous === hidden) return false;
-      tx.update(businessRef, { hiddenFromDiscovery: hidden, updatedAt: FieldValue.serverTimestamp() });
-      tx.set(db.collection("platformAuditLogs").doc(), {
-        action: hidden ? "business.hidden_from_discovery" : "business.shown_in_discovery",
-        entityType: "business", entityId: businessId, businessId,
-        previousValue: previous, newValue: hidden,
-        actorUid: uid, createdAt: FieldValue.serverTimestamp(),
-      });
-      return true;
-    });
-    return { success: true, businessId, hiddenFromDiscovery: hidden, changed };
+    return isletmeKesifGorunurluk(businessId, hidden, uid);
   }
 );
 
@@ -1960,6 +1970,44 @@ export const adminUpdateBusinessIdentity = onCall(
   }
 );
 
+/** İşletmeyi askıya al / askıdan çıkar (geri alınabilir). Callable ve Yankare köprüsü ortak kullanır. */
+async function isletmeAskiAyarla(businessId: string, suspended: boolean, uid: string) {
+  const businessRef = db.doc(`businesses/${businessId}`);
+  return db.runTransaction(async (tx) => {
+    const business = await tx.get(businessRef);
+    if (!business.exists) throw new HttpsError("not-found", "İşletme bulunamadı.");
+    const data = business.data() ?? {};
+    const currentlySuspended = data.isSuspended === true || data.status === "suspended";
+    const currentStatus = String(data.status ?? "");
+    if (currentlySuspended === suspended) {
+      return { success: true, businessId, isSuspended: currentlySuspended, status: currentStatus, changed: false };
+    }
+    let nextStatus: string;
+    if (suspended) {
+      const previousStatus = statusBeforeSuspending(currentStatus);
+      nextStatus = "suspended";
+      tx.update(businessRef, {
+        isSuspended: true, status: nextStatus, statusBeforeSuspension: previousStatus,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    } else {
+      // Askı öncesi durum geri yüklenir; bilinmiyorsa onaya düşer.
+      nextStatus = statusAfterUnsuspend(data.statusBeforeSuspension);
+      tx.update(businessRef, {
+        isSuspended: false, status: nextStatus, statusBeforeSuspension: FieldValue.delete(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    tx.set(db.collection("platformAuditLogs").doc(), {
+      action: suspended ? "business.suspended" : "business.unsuspended",
+      entityType: "business", entityId: businessId, businessId,
+      previousStatus: currentStatus || null, newStatus: nextStatus,
+      actorUid: uid, createdAt: FieldValue.serverTimestamp(),
+    });
+    return { success: true, businessId, isSuspended: suspended, status: nextStatus, changed: true };
+  });
+}
+
 export const setBusinessSuspension = onCall(
   protectedCallableOptions,
   async (request) => {
@@ -1969,40 +2017,7 @@ export const setBusinessSuspension = onCall(
     const businessId = requireString(request.data?.businessId, "businessId");
     if (typeof request.data?.suspended !== "boolean") throw new HttpsError("invalid-argument", "suspended alanı true/false olmalıdır.");
     const suspended = request.data.suspended as boolean;
-    const businessRef = db.doc(`businesses/${businessId}`);
-    return db.runTransaction(async (tx) => {
-      const business = await tx.get(businessRef);
-      if (!business.exists) throw new HttpsError("not-found", "İşletme bulunamadı.");
-      const data = business.data() ?? {};
-      const currentlySuspended = data.isSuspended === true || data.status === "suspended";
-      const currentStatus = String(data.status ?? "");
-      if (currentlySuspended === suspended) {
-        return { success: true, businessId, isSuspended: currentlySuspended, status: currentStatus, changed: false };
-      }
-      let nextStatus: string;
-      if (suspended) {
-        const previousStatus = statusBeforeSuspending(currentStatus);
-        nextStatus = "suspended";
-        tx.update(businessRef, {
-          isSuspended: true, status: nextStatus, statusBeforeSuspension: previousStatus,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      } else {
-        // Askı öncesi durum geri yüklenir; bilinmiyorsa onaya düşer.
-        nextStatus = statusAfterUnsuspend(data.statusBeforeSuspension);
-        tx.update(businessRef, {
-          isSuspended: false, status: nextStatus, statusBeforeSuspension: FieldValue.delete(),
-          updatedAt: FieldValue.serverTimestamp(),
-        });
-      }
-      tx.set(db.collection("platformAuditLogs").doc(), {
-        action: suspended ? "business.suspended" : "business.unsuspended",
-        entityType: "business", entityId: businessId, businessId,
-        previousStatus: currentStatus || null, newStatus: nextStatus,
-        actorUid: uid, createdAt: FieldValue.serverTimestamp(),
-      });
-      return { success: true, businessId, isSuspended: suspended, status: nextStatus, changed: true };
-    });
+    return isletmeAskiAyarla(businessId, suspended, uid);
   }
 );
 
@@ -3471,6 +3486,111 @@ async function kopruCihazlari() {
   });
   return [...new Map(adaylar.map((item) => [item.token, item])).values()];
 }
+// ---- Yankare köprüsü: platform paneli (Ortak Panel'deki sayımların sunucu tarafı) ----
+const KOPRU_GUN = 864e5;
+function kopruMillis(v: unknown): number | null {
+  if (v instanceof Timestamp) return v.toMillis();
+  if (typeof v === "number") return v;
+  if (typeof v === "string") { const n = Date.parse(v); return Number.isFinite(n) ? n : null; }
+  return null;
+}
+function kopruTop(map: Record<string, number>, n: number) {
+  return Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, n).map(([key, value]) => ({ key, value }));
+}
+function kopruDegisim(simdi: number | null, once: number | null) {
+  if (simdi == null || once == null) return null;
+  if (once === 0) return simdi > 0 ? 100 : 0;
+  return Math.round(((simdi - once) / once) * 1000) / 10;
+}
+async function kopruPanel(daysRaw: number) {
+  const days = [7, 30, 90].includes(daysRaw) ? daysRaw : 30;
+  const now = Date.now();
+  const gunBasi = (t: number) => { const d = new Date(t + 3 * 3600e3); d.setUTCHours(0, 0, 0, 0); return d.getTime() - 3 * 3600e3; };
+  const start = gunBasi(now) - (days - 1) * KOPRU_GUN, prevStart = start - days * KOPRU_GUN;
+  const keys = Array.from({ length: days }, (_, i) => new Date(start + i * KOPRU_GUN + 3 * 3600e3).toISOString().slice(0, 10));
+  const count = (q: FirebaseFirestore.Query) => q.count().get().then((r) => r.data().count).catch(() => null);
+  const ts = (t: number) => Timestamp.fromMillis(t);
+  const appts = db.collectionGroup("appointments"), users = db.collection("users");
+  const daily = async (q: FirebaseFirestore.Query, field: string) => {
+    const r = await Promise.all(keys.map((_, i) => count(q.where(field, ">=", ts(start + i * KOPRU_GUN)).where(field, "<", ts(start + (i + 1) * KOPRU_GUN)))));
+    return r.some((x) => x == null) ? null : (r as number[]);
+  };
+  const [bizSnap, usersTotal, apptTotal, completed, cancelled, approvalPending, profilePending, subsSnap, paySnap] = await Promise.all([
+    db.collection("businesses").get(),
+    count(users), count(appts),
+    count(appts.where("status", "==", "completed")), count(appts.where("status", "==", "cancelled")),
+    count(db.collection("businessApprovalRequests").where("status", "==", "pending")),
+    count(db.collection("businessProfileChangeRequests").where("status", "==", "pending")),
+    db.collection("subscriptions").get().catch(() => null),
+    db.collection("subscriptionPayments").orderBy("createdAt", "desc").limit(1000).get().catch(() => null),
+  ]);
+  let apptField = "createdAt";
+  let apptSeries = await daily(appts, "createdAt");
+  if (!apptSeries) { apptField = "startAt"; apptSeries = await daily(appts, "startAt"); }
+  const [userSeries, apptPrev, userPrev] = await Promise.all([
+    daily(users, "createdAt"),
+    apptSeries ? count(appts.where(apptField, ">=", ts(prevStart)).where(apptField, "<", ts(start))) : Promise.resolve(null),
+    count(users.where("createdAt", ">=", ts(prevStart)).where("createdAt", "<", ts(start))),
+  ]);
+  const bizSeries = keys.map(() => 0);
+  let bizPrev = 0, published = 0, suspended = 0;
+  const statusMap: Record<string, number> = {}, cityMap: Record<string, number> = {}, catMap: Record<string, number> = {};
+  for (const d of bizSnap.docs) {
+    const b = d.data();
+    const status = String(b.status ?? (b.isPublished ? "active" : "draft"));
+    statusMap[status] = (statusMap[status] ?? 0) + 1;
+    if (b.isPublished) published++;
+    if (b.isSuspended === true || status === "suspended") suspended++;
+    const city = String(b.city ?? b.address?.city ?? "").trim(), cat = String(b.categoryName ?? b.category ?? "").trim();
+    if (city) cityMap[city] = (cityMap[city] ?? 0) + 1;
+    if (cat) catMap[cat] = (catMap[cat] ?? 0) + 1;
+    const at = kopruMillis(b.createdAt);
+    if (at == null) continue;
+    if (at >= start) { const i = Math.floor((at - start) / KOPRU_GUN); if (i >= 0 && i < days) bizSeries[i]++; }
+    else if (at >= prevStart) bizPrev++;
+  }
+  const planMap: Record<string, number> = {}, subStatus: Record<string, number> = {};
+  for (const d of subsSnap?.docs ?? []) {
+    const x = d.data();
+    const st = String(x.status ?? x.accessMode ?? "bilinmiyor");
+    subStatus[st] = (subStatus[st] ?? 0) + 1;
+    if (x.plan) planMap[String(x.plan)] = (planMap[String(x.plan)] ?? 0) + 1;
+  }
+  let gelir = 0, gelirOnce = 0, gelir12 = 0;
+  for (const d of paySnap?.docs ?? []) {
+    const x = d.data();
+    if (x.testMode === true || x.status !== "paid") continue;
+    const at = kopruMillis(x.paidAt ?? x.createdAt) ?? 0, tl = Number(x.amountKurus ?? 0) / 100;
+    if (at >= start) gelir += tl; else if (at >= prevStart) gelirOnce += tl;
+    if (at >= now - 365 * KOPRU_GUN) gelir12 += tl;
+  }
+  const sum = (a: number[] | null) => (a ? a.reduce((t, x) => t + x, 0) : null);
+  const newBiz = sum(bizSeries), newUsers = sum(userSeries), appt = sum(apptSeries);
+  return {
+    days, keys, apptField,
+    series: { randevu: apptSeries, isletme: bizSeries, kullanici: userSeries },
+    totals: { bizTotal: bizSnap.size, published, suspended, newBiz, usersTotal, newUsers, apptTotal, appt, completed, cancelled, approvalPending, profilePending, gelir, gelir12 },
+    change: { newBiz: kopruDegisim(newBiz, bizPrev), newUsers: kopruDegisim(newUsers, userPrev), appt: kopruDegisim(appt, apptPrev), gelir: kopruDegisim(gelir, gelirOnce) },
+    status: kopruTop(statusMap, 8), cities: kopruTop(cityMap, 8), categories: kopruTop(catMap, 8),
+    plans: kopruTop(planMap, 8), subscriptionStatus: kopruTop(subStatus, 8),
+  };
+}
+async function kopruIsletmeler() {
+  const [biz, subs] = await Promise.all([db.collection("businesses").get(), db.collection("subscriptions").get().catch(() => null)]);
+  const sub = new Map((subs?.docs ?? []).map((d) => [d.id, d.data()]));
+  return biz.docs.map((d) => {
+    const b = d.data(), s = sub.get(d.id);
+    return {
+      id: d.id, name: String(b.name ?? "İsimsiz işletme"), city: String(b.city ?? b.address?.city ?? "") || null,
+      category: String(b.categoryName ?? b.category ?? "") || null, slug: typeof b.slug === "string" ? b.slug : null,
+      status: String(b.status ?? "draft"), approvalStatus: typeof b.approvalStatus === "string" ? b.approvalStatus : null,
+      isSuspended: b.isSuspended === true || b.status === "suspended", isPublished: b.isPublished === true, hidden: b.hiddenFromDiscovery === true,
+      createdAt: kopruMillis(b.createdAt), plan: s?.plan ? String(s.plan) : null, subscriptionStatus: s?.status ? String(s.status) : null,
+      phone: typeof b.phone === "string" ? b.phone : null,
+    };
+  }).sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)).slice(0, 500);
+}
+
 export const yankareKopru = onRequest(
   { region: "europe-west1", secrets: [YANKARE_KOPRU_ANAHTARI], timeoutSeconds: 300, memory: "512MiB", maxInstances: 2, invoker: "public" },
   async (req, res) => {
@@ -3481,6 +3601,24 @@ export const yankareKopru = onRequest(
       const cihazlar = await kopruCihazlari();
       if (body.op === "ozet") {
         res.json({ ok: true, cihaz: cihazlar.length, ios: cihazlar.filter((c) => c.platform === "ios").length, android: cihazlar.filter((c) => c.platform === "android").length });
+        return;
+      }
+      if (body.op === "panel") { res.json({ ok: true, ...(await kopruPanel(Number(body.days))) }); return; }
+      if (body.op === "isletmeler") { res.json({ ok: true, rows: await kopruIsletmeler() }); return; }
+      if (body.op === "islem") {
+        const businessId = String(body.businessId ?? "").trim();
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(businessId)) { res.status(400).json({ ok: false, error: "INVALID_BUSINESS" }); return; }
+        const actor = "yankare-kopru";
+        const tur = String(body.tur ?? "");
+        const sonuc = tur === "askiya-al" ? await isletmeAskiAyarla(businessId, true, actor)
+          : tur === "askidan-cikar" ? await isletmeAskiAyarla(businessId, false, actor)
+          : tur === "kesifte-gizle" ? await isletmeKesifGorunurluk(businessId, true, actor)
+          : tur === "kesifte-goster" ? await isletmeKesifGorunurluk(businessId, false, actor)
+          : tur === "onayla" ? await isletmeOnayKarari(businessId, "approved", body.note, actor)
+          : tur === "reddet" ? await isletmeOnayKarari(businessId, "rejected", body.note, actor)
+          : null;
+        if (!sonuc) { res.status(400).json({ ok: false, error: "INVALID_ACTION" }); return; }
+        res.json({ ok: true, sonuc });
         return;
       }
       if (body.op !== "gonder") { res.status(400).json({ ok: false, error: "INVALID_OP" }); return; }
