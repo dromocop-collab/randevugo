@@ -67,10 +67,8 @@
 .sideSearch span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; }
 .kbd { padding: 1px 6px; border-radius: 6px; background: rgb(255 255 255 / 0.1); font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
 
-.navScroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.15) transparent; }
+.navScroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.15) transparent; }
 .group + .group { margin-top: 14px; }
-.groupLabel { display: block; padding: 0 10px 6px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(255 255 255 / 0.4); white-space: nowrap; }
-.collapsed .groupLabel { visibility: hidden; height: 6px; padding: 0; }
 .navLink {
   position: relative;
   display: flex; align-items: center; gap: 10px;
@@ -85,9 +83,6 @@
 .navLink:hover { background: rgb(255 255 255 / 0.07); color: #fff; }
 .navLink:focus-visible { outline: none; box-shadow: 0 0 0 2px rgb(215 255 112 / 0.55); }
 .navLink svg { flex: none; }
-.navActive { background: rgb(215 255 112 / 0.14); color: #fff; }
-.navActive::before { content: ""; position: absolute; left: -4px; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--sa-lime); }
-.navActive svg { color: var(--sa-lime); }
 .navLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .collapsed .navLabel, .collapsed .brandText, .collapsed .sideSearch span, .collapsed .sideSearch .kbd, .collapsed .footLabel { display: none; }
 .collapsed .navLink, .collapsed .sideSearch, .collapsed .footBtn { justify-content: center; padding: 0; }
@@ -103,8 +98,8 @@
 .tone_amber.count, .tone_amber.dockBadge { color: #2a1a00; }
 /* Bekleyen işi olan sayfa: simge ve satır rozet rengine boyanır */
 .navPending { color: #fff; background: linear-gradient(90deg, color-mix(in srgb, var(--badge) 16%, transparent), transparent 85%); }
-.navPending > svg { color: color-mix(in srgb, var(--badge) 70%, #fff); }
-.navPending.navActive > svg { color: var(--sa-lime); }
+.navPending .navIcon { color: color-mix(in srgb, var(--badge) 70%, #fff); }
+.navPending.navActive .navIcon { color: var(--sa-lime); }
 .collapsed .navPending { background: color-mix(in srgb, var(--badge) 18%, transparent); }
 /* Canlı (analitik): nabız atan nokta + sayı */
 .countLive { background: color-mix(in srgb, var(--badge) 22%, transparent); color: #b9f5cf; box-shadow: none; }
@@ -116,7 +111,7 @@
 @keyframes livePing { from { transform: scale(1); opacity: 0.7; } to { transform: scale(2.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .count, .dockBadge, .countLive i::after { animation: none; } }
 
-.sideFoot { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; margin-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.08); }
+.sideFoot { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; margin-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.08); }
 .footBtn {
   display: flex; align-items: center; gap: 10px;
   width: 100%; height: 38px; padding: 0 10px;
@@ -311,4 +306,160 @@
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar, .palette, .dockIcon { transition: none; animation: none; }
+}
+
+/* ══════════ Yan menü · premium katman (2026-12-06; Senin Nakliyen yönetim menüsünden uyarlandı) ══════════
+   Renkler Senin Randevun'un kendi paleti: koyu orman yeşili zemin, --sa-lime (#d7ff70) vurgu, #2f8a57 ikincil yeşil.
+   Yan menü açık/koyu temada aynı koyu zemini kullanır; efektler bu zemine göre ayarlı. */
+.sidebar { isolation: isolate; }
+.sidebar > * { position: relative; z-index: 1; }
+/* Yavaşça süzülen aurora + imleci izleyen ışık */
+.aurora { position: absolute !important; inset: 0; z-index: 0 !important; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.aurora i { position: absolute; width: 260px; height: 260px; border-radius: 50%; filter: blur(60px); opacity: 0.5; will-change: transform; }
+.aurora i:nth-child(1) { top: -90px; right: -110px; background: rgb(215 255 112 / 0.28); animation: auroraA 18s ease-in-out infinite alternate; }
+.aurora i:nth-child(2) { top: 38%; left: -150px; background: rgb(47 138 87 / 0.32); animation: auroraB 22s ease-in-out infinite alternate; }
+.aurora i:nth-child(3) { bottom: -120px; right: -60px; background: rgb(31 122 74 / 0.3); animation: auroraA 26s ease-in-out infinite alternate-reverse; }
+@keyframes auroraA { from { transform: translate(0, 0) scale(1); } to { transform: translate(-60px, 70px) scale(1.25); } }
+@keyframes auroraB { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(80px, -50px) scale(0.9); } }
+.sidebar::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, -200px), rgb(215 255 112 / 0.09), transparent 70%);
+  opacity: 0; transition: opacity 0.35s;
+}
+.sidebar:hover::after { opacity: 1; }
+.sidebar::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit; padding: 1px;
+  background: linear-gradient(160deg, rgb(215 255 112 / 0.32), rgb(255 255 255 / 0.04) 35%, rgb(255 255 255 / 0.02) 70%, rgb(215 255 112 / 0.16));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+
+/* Marka: dönen ışık halkası + canlı nokta */
+.brandMark { position: relative; overflow: hidden; transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.brandMark::before {
+  content: ""; position: absolute; inset: -40%;
+  background: conic-gradient(from 0deg, transparent 0 70%, rgb(255 255 255 / 0.85) 82%, transparent 92%);
+  animation: brandSpin 4.5s linear infinite; opacity: 0.55;
+}
+.brandMark::after { content: ""; position: absolute; inset: 2px; border-radius: 11px; background: var(--sa-lime); }
+.brandMark svg { position: relative; z-index: 1; }
+.brand:hover .brandMark { transform: rotate(-8deg) scale(1.06); }
+@keyframes brandSpin { to { transform: rotate(360deg); } }
+.brandText small { display: inline-flex !important; align-items: center; gap: 6px; }
+.brandLive { position: relative; width: 6px; height: 6px; border-radius: 50%; background: var(--sa-lime); }
+.brandLive::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--sa-lime); animation: livePing 2s ease-out infinite; }
+
+/* Grup başlığı: tıkla → katla / aç (yükseklik grid-rows ile yumuşak) */
+.groupLabel {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 2px 10px 6px; border: 0; background: none; cursor: pointer;
+  font: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  color: rgb(255 255 255 / 0.4); white-space: nowrap; text-align: left; transition: color 0.2s;
+}
+.groupLabel > span { flex: none; }
+.groupLabel:hover { color: rgb(255 255 255 / 0.75); }
+.groupLabel:focus-visible { outline: none; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.groupLabel:disabled { cursor: default; }
+.groupChev { margin-left: auto; opacity: 0; transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.groupLabel:hover .groupChev, .groupLabel:focus-visible .groupChev, .groupLabel[aria-expanded="false"] .groupChev { opacity: 0.8; }
+.groupLabel[aria-expanded="false"] .groupChev { transform: rotate(-90deg); }
+.groupHere { width: 6px; height: 6px; border-radius: 50%; background: var(--sa-lime); box-shadow: 0 0 8px var(--sa-lime); }
+.groupStar { color: var(--sa-lime); fill: var(--sa-lime); }
+.groupPin { padding: 8px 4px 4px; margin: 0 -4px 4px; border-radius: 16px; background: linear-gradient(180deg, rgb(215 255 112 / 0.07), transparent); }
+.collapsed .groupLabel { visibility: hidden; height: 6px; padding: 0; }
+.collapsed .groupPin { background: none; padding: 0; margin: 0; }
+.groupBody { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s; }
+.groupBody > div { min-height: 0; overflow: hidden; }
+.groupBodyKapali { grid-template-rows: 0fr; opacity: 0; }
+
+/* Satır + kayan aktif gösterge */
+.navRow { position: relative; animation: navIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 22ms + 80ms); }
+@keyframes navIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+.navIndicator {
+  position: absolute; z-index: 0; top: 0; left: 4px; right: 4px; height: 40px; border-radius: 12px; pointer-events: none;
+  background: linear-gradient(90deg, rgb(215 255 112 / 0.18), rgb(215 255 112 / 0.06));
+  box-shadow: inset 0 0 0 1px rgb(215 255 112 / 0.2), 0 8px 24px -10px rgb(215 255 112 / 0.4);
+  transition: transform 0.5s cubic-bezier(0.3, 1.25, 0.45, 1), height 0.3s, opacity 0.25s;
+}
+.navIndicator::before { content: ""; position: absolute; left: -4px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--sa-lime); box-shadow: 0 0 10px var(--sa-lime); }
+.navIndicator::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.12) 50%, transparent 70%) -150% 0 / 250% 100% no-repeat;
+  animation: indShine 3.6s ease-in-out infinite;
+}
+@keyframes indShine { 0%, 55% { background-position: -150% 0; } 100% { background-position: 250% 0; } }
+.navLink { z-index: 1; transition: background 0.18s, color 0.18s, transform 0.15s; }
+.navActive { color: #fff; }
+.navActive .navIcon { color: var(--sa-lime); filter: drop-shadow(0 0 6px rgb(215 255 112 / 0.55)); transform: scale(1.08); }
+.navIcon { display: grid; place-items: center; flex: none; transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1), color 0.2s; }
+.navLink:hover .navIcon { transform: translateX(2px) scale(1.1); }
+.navLink:active { transform: scale(0.98); }
+
+/* Sabitleme yıldızı: üzerine gelince */
+.pinBtn {
+  position: absolute; z-index: 2; top: 50%; right: 6px; display: grid; place-items: center;
+  width: 26px; height: 26px; border: 0; border-radius: 9px; background: rgb(10 34 22 / 0.88);
+  color: rgb(255 255 255 / 0.55); cursor: pointer; opacity: 0; transform: translateY(-50%) scale(0.7);
+  transition: opacity 0.18s, transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), color 0.18s;
+}
+.navRow:hover .pinBtn, .pinBtn:focus-visible { opacity: 1; transform: translateY(-50%) scale(1); }
+.pinBtn:hover { color: var(--sa-lime); }
+.pinBtn:focus-visible { outline: none; box-shadow: 0 0 0 2px rgb(215 255 112 / 0.55); }
+.pinOn { color: var(--sa-lime); }
+.pinOn svg { fill: var(--sa-lime); }
+.navRow:hover .count { opacity: 0; }
+
+/* Alt: nabız kartı, profil, düğme sırası */
+.pulseCard {
+  display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; text-decoration: none; color: #fff;
+  background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.08); transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+.pulseCard:hover { background: rgb(255 255 255 / 0.09); transform: translateY(-1px); }
+.pulseCard:focus-visible { outline: none; box-shadow: 0 0 0 2px rgb(215 255 112 / 0.55); }
+.pulseOrb { position: relative; display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: rgb(215 255 112 / 0.14); }
+.pulseOrb i { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--sa-lime); box-shadow: 0 0 10px var(--sa-lime); }
+.pulseOrb::before, .pulseOrb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--sa-lime); opacity: 0; animation: orbRing 2.6s ease-out infinite; }
+.pulseOrb::after { animation-delay: 1.3s; }
+.pulseBusy .pulseOrb { background: rgb(245 158 11 / 0.16); }
+.pulseBusy .pulseOrb i { background: #fbbf24; box-shadow: 0 0 10px #fbbf24; }
+.pulseBusy .pulseOrb::before, .pulseBusy .pulseOrb::after { border-color: #fbbf24; }
+@keyframes orbRing { from { transform: scale(0.6); opacity: 0.9; } to { transform: scale(1.5); opacity: 0; } }
+.pulseText { display: grid; min-width: 0; line-height: 1.2; }
+.pulseText b { font-size: 12.5px; font-weight: 750; white-space: nowrap; }
+.pulseText small { font-size: 11px; color: rgb(255 255 255 / 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profile { display: flex; align-items: center; gap: 10px; padding: 2px 4px; min-width: 0; }
+.profileAvatar {
+  position: relative; display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 11px;
+  background: var(--sa-lime); color: #14361f; font-weight: 800; font-size: 14px;
+}
+.profileAvatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+.profileAvatar i { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: #4ade80; border: 2px solid #0c2a1b; }
+.profileText { display: grid; min-width: 0; line-height: 1.2; }
+.profileText b { font-size: 12.5px; font-weight: 750; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.profileText small { font-size: 10.5px; color: rgb(255 255 255 / 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.footRow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.footRow .footBtn { justify-content: center; gap: 6px; padding: 0 6px; height: 34px; font-size: 11.5px; background: rgb(255 255 255 / 0.04); }
+.footRow .footBtn:hover { background: rgb(255 255 255 / 0.1); }
+.footRow .footBtn svg { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.footRow .footBtn:hover svg { transform: translateX(-2px); }
+.collapsed .pulseCard { justify-content: center; padding: 8px 0; }
+.collapsed .pulseText, .collapsed .profileText { display: none; }
+.collapsed .profile { justify-content: center; padding: 0; }
+.collapsed .footRow { grid-template-columns: 1fr; }
+
+/* Daraltılmış menü ipucu balonu (portal, body'de) */
+.tip {
+  position: fixed; z-index: 1000; transform: translateY(-50%); pointer-events: none;
+  display: grid; gap: 1px; padding: 7px 11px; border-radius: 11px; max-width: 240px;
+  background: #0c2a1b; color: #fff; box-shadow: 0 12px 30px rgb(0 0 0 / 0.25), inset 0 0 0 1px rgb(215 255 112 / 0.2);
+  font-size: 12.5px; animation: tipIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.tip::before { content: ""; position: absolute; left: -5px; top: 50%; width: 10px; height: 10px; background: inherit; transform: translateY(-50%) rotate(45deg); border-radius: 2px; }
+.tip b { position: relative; font-weight: 700; white-space: nowrap; }
+.tip small { position: relative; font-size: 11px; color: var(--sa-lime); }
+@keyframes tipIn { from { opacity: 0; transform: translate(-6px, -50%); } to { opacity: 1; transform: translateY(-50%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora i, .brandMark::before, .brandLive::after, .navRow, .navIndicator::after, .pulseOrb::before, .pulseOrb::after, .tip { animation: none; }
+  .navIndicator, .groupBody, .navIcon, .navLink, .pinBtn, .brandMark, .footRow .footBtn svg, .pulseCard, .sidebar::after { transition: none; }
+  .navLink:hover .navIcon, .brand:hover .brandMark, .footRow .footBtn:hover svg, .pulseCard:hover { transform: none; }
 }

@@ -94,10 +94,17 @@ export function AdminFrame({ children, email }: { children: ReactNode; email?: s
         event.preventDefault();
         setPaletteOpen((value) => !value);
       }
+      // ⌘B / Ctrl+B: yan menüyü daralt / genişlet (yalnız masaüstünde görünür; yazı alanlarında kalın yazıyı ezmesin).
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("input, textarea, [contenteditable='true']")) return;
+        event.preventDefault();
+        toggleCollapsed();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [toggleCollapsed]);
 
   const handleLogout = useCallback(async () => {
     await logout();
