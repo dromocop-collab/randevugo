@@ -43,7 +43,8 @@ import { RoviMascot } from "@/components/brand/rovi-mascot";
 import { APP_STORE_URL, PLAY_STORE_AVAILABLE, PLAY_STORE_URL } from "@/lib/app-store";
 import { CATEGORY_CATALOG, FEATURED_CATEGORIES, categoryHref } from "@/components/marketing/category-catalog";
 import { SELLER } from "@/lib/legal/seller";
-import { useT } from "@/i18n/client";
+import { useLocale, useT } from "@/i18n/client";
+import { DEFAULT_LOCALE } from "@/i18n/config";
 import { tk } from "@/i18n/config";
 import styles from "./marketing-shell.module.css";
 
@@ -413,10 +414,21 @@ const FOOTER_COLUMNS: { title: string; links: [string, string][] }[] = [
   { title: tk("Yasal"), links: [[tk("KVKK"), "/kvkk"], [tk("Gizlilik"), "/gizlilik"], [tk("Hesap silme"), "/hesap-silme"], [tk("Kullanım koşulları"), "/kullanim-kosullari"], [tk("Mesafeli satış"), "/mesafeli-satis-sozlesmesi"], [tk("Ön bilgilendirme"), "/on-bilgilendirme-formu"], [tk("İptal ve iade"), "/iptal-ve-iade"], [tk("Teslimat ve ifa"), "/teslimat-ve-ifa"], [tk("Çerez politikası"), "/cerez-politikasi"]] },
 ];
 
+/** Yalnız Türkçe yayınlanan içerik sayfaları (lib/seo/content): diğer dillerde gösterilmez. */
+const FOOTER_TR_GUIDES: [string, string][] = [
+  ["Online randevu sistemi", "/randevu-sistemi"], // i18n-ignore — yalnız Türkçe sayfa
+  ["Randevu programı", "/randevu-programi"], // i18n-ignore
+  ["Kuaför randevu programı", "/kuafor-randevu-programi"], // i18n-ignore
+  ["Berber randevu programı", "/berber-randevu-programi"], // i18n-ignore
+  ["Ücretsiz randevu sistemi", "/ucretsiz-randevu-sistemi"], // i18n-ignore
+  ["Randevu rehberi", "/rehber"], // i18n-ignore
+];
+
 const FOOTER_CATEGORIES = CATEGORY_CATALOG.filter((item) => item.landing);
 
 export function MarketingFooter() {
   const t = useT();
+  const locale = useLocale();
   return (
     <footer className={styles.footer}>
       <div className={styles.footerInner}>
@@ -470,6 +482,7 @@ export function MarketingFooter() {
             <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(SELLER.address)}`} target="_blank" rel="noopener noreferrer" className={styles.footerEmail}><MapPin size={14} /> {SELLER.address}</a>
           </div>
           {FOOTER_COLUMNS.map((column) => <FooterColumn key={column.title} title={column.title} links={column.links} />)}
+          {locale === DEFAULT_LOCALE ? <FooterColumn title="Randevu sistemi" links={FOOTER_TR_GUIDES} /> : null}
         </div>
 
         <div className={styles.footerBottom}>

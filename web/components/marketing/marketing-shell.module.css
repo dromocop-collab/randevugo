@@ -881,7 +881,7 @@
   .footerGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (min-width: 1080px) {
-  .footerGrid { grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(0, 1fr)); gap: 32px; }
+  .footerGrid { grid-template-columns: minmax(0, 1.4fr) repeat(5, minmax(0, 1fr)); gap: 28px; }
   .footerBrand { grid-column: auto; }
 }
 

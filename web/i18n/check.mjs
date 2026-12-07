@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const root = join(fileURLToPath(import.meta.url), "../..");
 const messagesDir = join(root, "i18n/messages");
 const DEFAULT_SCOPE = ["app", "components", "features", "hooks", "lib"];
-const EXCLUDE = [/\/super-admin\//, /\/admin\//, /\.test\./, /\/i18n\//, /\/api\//, /sitemap\.ts$/, /robots\.ts$/, /manifest\.ts$/, /opengraph-image/, /og-routes|og-card/];
+const EXCLUDE = [/\/super-admin\//, /\/admin\//, /\.test\./, /\/i18n\//, /\/api\//, /sitemap\.ts$/, /robots\.ts$/, /manifest\.ts$/, /opengraph-image/, /og-routes|og-card/, /\/seo\/content\//, /article-page\.tsx$/, /\/rehber\//];
 
 function walk(path, out = []) {
   const stat = statSync(path);

@@ -4,6 +4,7 @@ import { LOCAL_CATEGORIES, businessesForCategory, type LocalCategorySlug } from 
 import { categoryCounts, getSeoIndex, groupByCity, groupByDistrict, isLegacyFethiye, type SeoBusiness } from "@/lib/seo/seo-data";
 import { absoluteUrl, businessPath } from "@/lib/seo/site";
 import { seoSlug } from "@/lib/seo/text";
+import { SEO_ARTICLES } from "@/lib/seo/content";
 
 /** Statik sayfalarda lastModified yalnızca derleme hattı gerçek bir zaman verirse yazılır. */
 const configuredBuildTime = process.env.NEXT_PUBLIC_BUILD_TIME ? new Date(process.env.NEXT_PUBLIC_BUILD_TIME) : undefined;
@@ -70,6 +71,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   for (const [path, priority, changeFrequency] of STATIC_PAGES) {
     urls.push(entry(path, { priority, changeFrequency, lastModified: path === "/" || path === "/kesfet" ? latest(index) : STATIC_LAST_MODIFIED }));
+  }
+
+  // Türkçe içerik sayfaları: işletme çözümleri ve rehber yazıları
+  urls.push(entry("/rehber", { priority: 0.75, changeFrequency: "weekly" }));
+  for (const article of SEO_ARTICLES) {
+    urls.push(entry(article.path, {
+      priority: article.path === "/randevu-sistemi" ? 0.95 : article.kind === "cozum" ? 0.85 : 0.7,
+      changeFrequency: "monthly",
+      lastModified: new Date(article.updated),
+    }));
   }
 
   // Kategori tanıtım sayfaları
