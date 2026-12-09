@@ -26,7 +26,7 @@ export async function HomeHeroArt() {
   const t = await getT();
   return <div className={styles.art}>
     <div className={styles.photo}>
-      <Image src="/images/home-hero-studio-v2.jpg" alt={t("Tablet üzerinden müşterisine uygun randevu saatini gösteren bakım uzmanı")} fill preload sizes="(max-width: 1040px) calc(100vw - 32px), 560px" />
+      <Image src="/images/home-hero-studio-v2.webp" alt={t("Tablet üzerinden müşterisine uygun randevu saatini gösteren bakım uzmanı")} fill preload sizes="(max-width: 1040px) calc(100vw - 32px), 560px" />
       <span className={styles.photoShade} aria-hidden="true" />
     </div>
     <div className={`${styles.floatCard} ${styles.floatTop}`} aria-hidden="true">
