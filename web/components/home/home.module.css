@@ -206,8 +206,11 @@
 }
 .searchForm > div {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  grid-template-columns: minmax(0, 1fr) !important; /* dar telefonda seçimler alt alta: "Tüm Kategoriler" kırpılmasın */
   gap: 8px !important;
+}
+@media (min-width: 480px) {
+  .searchForm > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
 }
 .searchForm > div > div { grid-column: 1 / -1; min-width: 0; }
 .searchForm input,
@@ -769,6 +772,19 @@
 /* ─────────────── Kaydırma animasyonu ─────────────── */
 .page [data-reveal] { transition: opacity 0.75s var(--ease), transform 0.75s var(--ease); transition-delay: calc(var(--i, 0) * 70ms); }
 .page [data-reveal-state="out"] { opacity: 0; transform: translateY(22px); }
+
+/* Telefonda çerez paneli ve Rovi destek düğmesi ilk ekranda arama formunu örtmesin:
+   panel (ana sayfada) üst menünün hemen altına çıkar, destek düğmesi normal yerinde (sağ alt) kalır. */
+@media (max-width: 680px) {
+  :global(html) :global(body):has(.searchCard) :global(.cookie-consent),
+  :global(html) :global(body):has(.searchCard) :global(.cookie-consent.is-editing) {
+    top: calc(76px + env(safe-area-inset-top));
+    bottom: auto;
+    max-height: calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  :global(html) :global(body):has(.searchCard):has(:global(.cookie-consent)) :global(.support-bubble-btn) { bottom: 16px; }
+  :global(html) :global(body):has(.searchCard):has(:global(.cookie-consent)) :global(.support-popup) { bottom: 88px; }
+}
 
 /* ─────────────── Tablet ─────────────── */
 @media (min-width: 720px) {

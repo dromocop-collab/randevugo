@@ -89,6 +89,8 @@ export function SearchBar({ onSearch, cities, dynamicCategories, className }: Se
       <div className="grid gap-3 md:grid-cols-[1fr_auto_auto_auto]">
         <div className="relative">
           <svg
+            aria-hidden="true"
+            focusable="false"
             className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--text-3)]"
             fill="none"
             viewBox="0 0 24 24"
@@ -103,6 +105,7 @@ export function SearchBar({ onSearch, cities, dynamicCategories, className }: Se
           </svg>
           <input
             type="text"
+            aria-label={t("İşletme ve hizmet ara")}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder={t("Berber, kuaför, güzellik merkezi veya hizmet ara...")}
@@ -111,6 +114,7 @@ export function SearchBar({ onSearch, cities, dynamicCategories, className }: Se
         </div>
 
         <select
+          aria-label={t("Kategori")}
           value={category}
           onChange={(e) => setCategory(e.target.value)}
           className="rounded-xl border border-[var(--border)] bg-[var(--field-bg)] px-3 py-3 text-sm text-[var(--text-1)] transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
@@ -123,6 +127,7 @@ export function SearchBar({ onSearch, cities, dynamicCategories, className }: Se
         </select>
 
         <select
+          aria-label={t("Şehir")}
           value={city}
           onChange={(e) => setCity(e.target.value)}
           className="rounded-xl border border-[var(--border)] bg-[var(--field-bg)] px-3 py-3 text-sm text-[var(--text-1)] transition focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
@@ -139,7 +144,7 @@ export function SearchBar({ onSearch, cities, dynamicCategories, className }: Se
           type="submit"
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,var(--accent),var(--accent-3))] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-sky-500/25 transition hover:brightness-110 active:scale-[0.97]"
         >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <svg aria-hidden="true" focusable="false" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           {/* "Ara" sözlükte "Call" (telefon) anlamında; arama düğmesi bağlamla ayrılır. */}
