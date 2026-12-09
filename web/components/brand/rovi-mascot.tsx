@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { preload } from "react-dom";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import styles from "./rovi-mascot.module.css";
 
@@ -18,6 +18,10 @@ type RoviMascotProps = {
 };
 
 const SRC = "/mascots/randevu-rehberi.png";
+/* Canlıda (App Hosting) next/image optimizasyonu kapalı; <Image> her yerde 640 px / 358 KB PNG'yi indiriyordu.
+   Hazır saydam WebP boyları (cwebp -q 80 -alpha_q 90): 256 px 12 KB, 640 px 46 KB. Maskot en çok ~170 px
+   gösterildiğinden DPR1-2'de çoğunlukla 256, büyük/retina ekranda 640 iner. PNG yedek olarak yerinde. */
+const SRC_SET = "/mascots/randevu-rehberi-256.webp 256w, /mascots/randevu-rehberi-640.webp 640w";
 
 function Sparkle() {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0c.6 5.6 2.9 8.4 12 12-9.1 3.6-11.4 6.4-12 12-.6-5.6-2.9-8.4-12-12C9.1 8.4 11.4 5.6 12 0Z" /></svg>;
@@ -54,6 +58,9 @@ export function RoviMascot({ size, mood = "idle", interactive = size >= 60, alt 
     window.setTimeout(() => setBouncing(false), 720);
   }
 
+  const sizes = `${Math.ceil(size)}px`;
+  if (priority) preload(SRC, { as: "image", imageSrcSet: SRC_SET, imageSizes: sizes, fetchPriority: "high" });
+
   const classes = [styles.root, interactive && styles.interactive, mood !== "idle" && styles[mood], bouncing && styles.bounce, className].filter(Boolean).join(" ");
 
   return (
@@ -69,7 +76,8 @@ export function RoviMascot({ size, mood = "idle", interactive = size >= 60, alt 
       <span className={styles.shadow} />
       <span className={styles.float}>
         <span className={styles.body}>
-          <Image className={styles.image} src={SRC} alt="" width={640} height={585} priority={priority} sizes={`${Math.ceil(size)}px`} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- hazır WebP srcset; canlıda next/image optimizasyonu yok */}
+          <img className={styles.image} src={SRC} srcSet={SRC_SET} sizes={sizes} alt="" width={640} height={585} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} decoding="async" />
           <span className={`${styles.lid} ${styles.lidLeft}`} />
           <span className={`${styles.lid} ${styles.lidRight}`} />
         </span>
