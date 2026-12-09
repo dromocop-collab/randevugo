@@ -1,5 +1,4 @@
 import Link from "@/i18n/link";
-import Image from "next/image";
 import type { CSSProperties } from "react";
 import { ArrowRight, ArrowUpRight, BadgeCheck, BellRing, Building2, CalendarCheck2, CalendarClock, Check, HeartHandshake, LockKeyhole, MapPin, MousePointerClick, Search, ShieldCheck, Smartphone, Sparkles, Star } from "lucide-react";
 import { RoviMascot } from "@/components/brand/rovi-mascot";
@@ -22,11 +21,35 @@ export async function HomeHeroIntro() {
   </>;
 }
 
+/* Hero görseli (1672×941, 16:9) 4:3 ya da 5:5,4 kutuda object-fit: cover ile gösterilir; kutu yüksekliğine
+   oturduğu için ekranda kapladığı genişlik kutu genişliğinin ~1,37 (≤1039 px) ya da ~1,92 (≥1040 px, kutu en çok
+   543 px) katıdır. sizes bu gerçek genişliği verir; tarayıcı DPR'ye göre boy seçer:
+   - telefon (≤719 px): 640/960/1280 → DPR1 640, DPR2 960, DPR3 1280 (≈%93 netlik, gölge altında fark edilmez);
+     1672 telefonda hiç inmez.
+   - tablet/masaüstü: 1280/1672 → DPR1 masaüstü 1280, retina 1672 (bugünkü kalite). */
+const HERO_PHONE = {
+  media: "(max-width: 719px)",
+  srcSet: "/images/home-hero-studio-v2-640.webp 640w, /images/home-hero-studio-v2-960.webp 960w, /images/home-hero-studio-v2-1280.webp 1280w",
+  sizes: "calc((100vw - 32px) * 1.37)",
+};
+const HERO_WIDE = {
+  media: "(min-width: 720px)",
+  srcSet: "/images/home-hero-studio-v2-1280.webp 1280w, /images/home-hero-studio-v2.webp 1672w",
+  sizes: "(max-width: 1039px) calc((100vw - 32px) * 1.37), 1045px",
+};
+const HERO_PRELOADS = [HERO_PHONE, HERO_WIDE];
+const HERO_FILL: CSSProperties = { position: "absolute", inset: 0, width: "100%", height: "100%", color: "transparent" };
+
 export async function HomeHeroArt() {
   const t = await getT();
   return <div className={styles.art}>
     <div className={styles.photo}>
-      <Image src="/images/home-hero-studio-v2.webp" alt={t("Tablet üzerinden müşterisine uygun randevu saatini gösteren bakım uzmanı")} fill preload sizes="(max-width: 1040px) calc(100vw - 32px), 560px" />
+      {/* Hazır WebP boyları: canlıda (App Hosting) next/image optimizasyonu kapalı, <Image> her ekranda 1672 px'i indiriyordu. */}
+      {HERO_PRELOADS.map((p) => <link key={p.media} rel="preload" as="image" media={p.media} imageSrcSet={p.srcSet} imageSizes={p.sizes} fetchPriority="high" />)}
+      <picture>
+        <source media={HERO_PHONE.media} srcSet={HERO_PHONE.srcSet} sizes={HERO_PHONE.sizes} />
+        <img src="/images/home-hero-studio-v2.webp" srcSet={HERO_WIDE.srcSet} sizes={HERO_WIDE.sizes} alt={t("Tablet üzerinden müşterisine uygun randevu saatini gösteren bakım uzmanı")} width={1672} height={941} loading="eager" decoding="async" fetchPriority="high" style={HERO_FILL} />
+      </picture>
       <span className={styles.photoShade} aria-hidden="true" />
     </div>
     <div className={`${styles.floatCard} ${styles.floatTop}`} aria-hidden="true">
