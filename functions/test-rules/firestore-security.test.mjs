@@ -111,6 +111,31 @@ test("destek talebi istemciden oluşturulamaz (callable kullanılır)", async ()
   const { addDoc } = await import("firebase/firestore");
   await assertFails(addDoc(collection(as("owner"), "supportTickets"), { title: "x", businessId: BIZ, userId: "owner" }));
 });
+test("destek mesajında senderRole taklit edilemez (admin yalnız platform yöneticisi)", async () => {
+  const { addDoc, serverTimestamp } = await import("firebase/firestore");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "supportTickets/tb"), { businessId: BIZ, userId: "owner", target: "platform", status: "open" });
+    await setDoc(doc(ctx.firestore(), "supportTickets/tc"), { businessId: BIZ, userId: "cust1", target: "business", status: "open" });
+  });
+  const msg = (uid, senderRole) => ({ body: "merhaba", senderId: uid, senderRole, createdAt: serverTimestamp() });
+  const add = (uid, t, role, token) => addDoc(collection(as(uid, token), `supportTickets/${t}/messages`), msg(uid, role));
+  // İşletme sahibi/üyesi yalnız 'business' yazar.
+  await assertSucceeds(add("owner", "tb", "business"));
+  await assertSucceeds(add("staff1", "tc", "business"));
+  await assertFails(add("owner", "tb", "admin"));
+  await assertFails(add("owner", "tb", "system"));
+  await assertFails(add("manager", "tc", "admin"));
+  // Talep sahibi müşteri yalnız 'customer' yazar; işletme ya da yönetici gibi görünemez.
+  await assertSucceeds(add("cust1", "tc", "customer"));
+  await assertFails(add("cust1", "tc", "business"));
+  await assertFails(add("cust1", "tc", "admin"));
+  // Talepte olmayan kullanıcı hiçbir rolle yazamaz.
+  await assertFails(add("attacker", "tc", "customer"));
+  // Platform yöneticisi yolu ayrı: 'admin' yazabilir.
+  await env.withSecurityRulesDisabled(async (ctx) => setDoc(doc(ctx.firestore(), "platformAdmins/padmin"), { role: "admin" }));
+  await assertSucceeds(add("padmin", "tb", "admin"));
+  await assertSucceeds(add("cihat", "tc", "admin", { email: "cihatwin@gmail.com", email_verified: true }));
+});
 
 // ── Platform uyarıları: yalnızca "okundu" işaretlenebilir ──────────────────
 test("platform yöneticisi uyarıyı yalnızca okundu olarak işaretleyebilir", async () => {

@@ -52,9 +52,11 @@ service firebase.storage {
     }
 
     // Yorum görselleri yorumu yazan kullanıcıya aittir; mevcut dosyanın üzerine yazılamaz.
+    // Herkese açık ve herkes yükleyebildiği için yalnız raster biçimler (SVG/HTML gibi betik taşıyabilen türler değil).
     match /businesses/{businessId}/public/reviews/{uid}/{fileName} {
       allow read: if true;
-      allow write: if signedIn() && request.auth.uid == uid && imageUpload() && resource == null;
+      allow write: if signedIn() && request.auth.uid == uid && imageUpload() && resource == null &&
+        request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)');
     }
 
     match /businesses/{businessId}/private/{allPaths=**} {

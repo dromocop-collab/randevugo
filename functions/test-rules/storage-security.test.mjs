@@ -49,3 +49,13 @@ test("müşteri kendi yorum görselini bir kez yükler, üzerine yazamaz, başka
   await assertFails(uploadBytes(ref(st("cust"), path), png, meta));
   await assertFails(uploadBytes(ref(st("cust"), `businesses/${BIZ}/public/reviews/other/r1.png`), png, meta));
 });
+test("yorum görseli yalnız raster biçim olabilir (SVG/HTML reddedilir)", async () => {
+  const dir = `businesses/${BIZ}/public/reviews/cust`;
+  await assertFails(uploadBytes(ref(st("cust"), `${dir}/x.svg`), png, { contentType: "image/svg+xml" }));
+  await assertFails(uploadBytes(ref(st("cust"), `${dir}/x.html`), png, { contentType: "text/html" }));
+  await assertFails(uploadBytes(ref(st("cust"), `${dir}/x.gif`), png, { contentType: "image/gif" }));
+  await assertSucceeds(uploadBytes(ref(st("cust"), `${dir}/a.jpg`), png, { contentType: "image/jpeg" }));
+  await assertSucceeds(uploadBytes(ref(st("cust"), `${dir}/b.webp`), png, { contentType: "image/webp" }));
+  await assertSucceeds(uploadBytes(ref(st("cust"), `${dir}/c.heic`), png, { contentType: "image/heic" }));
+  await assertSucceeds(uploadBytes(ref(st("cust"), `${dir}/d.heif`), png, { contentType: "image/heif" }));
+});
