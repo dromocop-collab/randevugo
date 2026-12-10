@@ -782,7 +782,7 @@
     bottom: auto;
     max-height: calc(100dvh - 88px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
-  :global(html) :global(body):has(.searchCard):has(:global(.cookie-consent)) :global(.support-bubble-btn) { bottom: 16px; }
+  :global(html) :global(body):has(.searchCard):has(:global(.cookie-consent)) :global(.support-bubble-btn) { bottom: 16px; --sb-lift: 0px; } /* globals.css çerez translate'i (--sb-lift) burada sıfır: düğme sağ altta kalır */
   :global(html) :global(body):has(.searchCard):has(:global(.cookie-consent)) :global(.support-popup) { bottom: 88px; }
 }
 
