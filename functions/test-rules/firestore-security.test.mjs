@@ -266,3 +266,37 @@ test("bildirim: üye sahte 'system' bildirimi oluşturamaz, metni değiştiremez
   await assertFails(deleteDoc(doc(as("attacker"), `businesses/${BIZ}/notifications/n1`)));
   await assertSucceeds(deleteDoc(doc(as("owner"), `businesses/${BIZ}/notifications/n1`)));
 });
+
+// ── Denetim 2026-12: kullanıcı verisi, rol yükseltme, sunucuya ait koleksiyonlar ─────
+test("kullanıcı başkasının profilini okuyamaz; girişsiz kimse kullanıcı listeleyemez", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "users/u1"), { phone: "+905551112233" });
+  });
+  await assertSucceeds(getDoc(doc(as("u1"), "users/u1")));
+  await assertFails(getDoc(doc(as("u2"), "users/u1")));
+  await assertFails(getDocs(collection(env.unauthenticatedContext().firestore(), "users")));
+  await assertFails(getDocs(collection(as("u2"), "users")));
+});
+test("kullanıcı kendine abonelik, platform yöneticiliği ya da doğrulanmış telefon yazamaz", async () => {
+  await assertFails(setDoc(doc(as("owner"), `subscriptions/${BIZ}`), { plan: "TAM", status: "active" }));
+  await assertFails(setDoc(doc(as("owner"), "platformAdmins/owner"), { role: "admin" }));
+  await assertFails(setDoc(doc(as("owner"), "users/owner/verifiedIdentity/phone"), { phone: "+905551112233" }));
+  await assertFails(setDoc(doc(as("owner"), "verificationCodes/+905551112233"), { verified: true }));
+  await assertFails(setDoc(doc(as("owner"), "securityRateLimits/x"), { count: 0 }));
+});
+test("yönetici paketi (plan) ve onay durumunu istemciden değiştiremez; personel rolünü yükseltemez", async () => {
+  await assertFails(updateDoc(doc(as("manager"), `businesses/${BIZ}`), { plan: "TAM" }));
+  await assertFails(updateDoc(doc(as("owner"), `businesses/${BIZ}`), { approvalStatus: "approved", isSuspended: false, status: "active" }));
+  await assertFails(updateDoc(doc(as("staff1"), `businesses/${BIZ}/members/staff1`), { role: "owner" }));
+  await assertFails(updateDoc(doc(as("manager"), `businesses/${BIZ}/members/manager`), { role: "owner" }));
+});
+test("yabancı müşteri listesini ve randevuları listeleyemez; personel yalnız kendi randevusunu okur", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `businesses/${BIZ}/appointments/a2`), { customerId: "guest_a2", status: "confirmed", staffId: "s2" });
+  });
+  await assertFails(getDocs(collection(as("stranger"), `businesses/${BIZ}/customers`)));
+  await assertFails(getDocs(collection(as("stranger"), `businesses/${BIZ}/appointments`)));
+  await assertSucceeds(getDoc(doc(as("staff1"), `businesses/${BIZ}/appointments/a1`)));
+  await assertFails(getDoc(doc(as("staff1"), `businesses/${BIZ}/appointments/a2`)));
+  await assertSucceeds(getDocs(collection(as("manager"), `businesses/${BIZ}/appointments`)));
+});
