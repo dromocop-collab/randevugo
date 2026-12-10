@@ -2831,7 +2831,7 @@
 .cookie-preferences small { color:rgb(255 255 255/.58); font-size:8px; }
 .cookie-preferences input { width:17px; height:17px; accent-color:#c9f45b; }
 .cookie-consent.is-editing .cookie-consent__actions { min-width:0; grid-column:1/-1; }
-body:has(.cookie-consent) .support-bubble-btn { bottom:154px; }
+body:has(.cookie-consent) .support-bubble-btn { --sb-lift:calc(154px - var(--sb-bottom)); }
 
 @media(max-width:680px) {
   .cookie-consent,.cookie-consent.is-editing { bottom:max(10px,env(safe-area-inset-bottom)); width:calc(100% - 20px); max-height:calc(100dvh - 90px); grid-template-columns:1fr; gap:11px; overflow-y:auto; border-radius:20px; padding:14px; }
@@ -2840,7 +2840,7 @@ body:has(.cookie-consent) .support-bubble-btn { bottom:154px; }
   .cookie-consent__actions button { min-height:36px; padding:7px 5px; white-space:normal; font-size:8px; line-height:1.25; }
   .cookie-preferences { gap:5px; }
   .cookie-preferences label { padding:8px 10px; }
-  body:has(.cookie-consent) .support-bubble-btn { bottom:calc(190px + env(safe-area-inset-bottom)); }
+  body:has(.cookie-consent) .support-bubble-btn { --sb-lift:calc(190px + env(safe-area-inset-bottom) - var(--sb-bottom)); }
   body:has(.cookie-consent.is-editing) .support-bubble-btn { display:none; }
 }
 
@@ -4050,6 +4050,7 @@ a {
 .support-bubble-btn {
   position: fixed;
   bottom: 1.5rem;
+  --sb-bottom: 1.5rem;
   right: 1.5rem;
   z-index: 9999;
   width: 60px;
@@ -4323,6 +4324,7 @@ a {
 
   .support-bubble-btn {
     bottom: 1rem;
+    --sb-bottom: 1rem;
     right: 1rem;
     width: 54px;
     height: 54px;
@@ -6771,7 +6773,7 @@ a {
 .comparison-head article>button { width:28px; height:28px; touch-action:manipulation }
 .comparison-modal>footer { grid-template-columns:repeat(var(--comparison-count,3),minmax(0,1fr)) }
 .comparison-modal>footer>a { min-height:44px; touch-action:manipulation }
-body:has(.compare-dock) .support-bubble-btn { bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px) }
+body:has(.compare-dock) .support-bubble-btn { bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px); --sb-bottom:calc(max(18px,env(safe-area-inset-bottom)) + 82px) }
 body:has(.compare-dock) .support-popup { bottom:calc(max(18px,env(safe-area-inset-bottom)) + 154px) }
 .comparison-mobile-cards { display:none }
 
@@ -6848,7 +6850,7 @@ body:has(.compare-dock) .support-popup { bottom:calc(max(18px,env(safe-area-inse
   .comparison-mobile-cards dt { color:var(--text-3); font-size:10px; font-weight:750 }
   .comparison-mobile-cards dd { color:var(--text-1); font-size:11px; font-weight:850; text-align:right }
   .comparison-mobile-cards article>a { display:flex; min-height:48px; align-items:center; justify-content:center; gap:7px; margin:4px 14px 14px; border-radius:14px; background:#0b6b45; color:#fff; font-size:12px; font-weight:900 }
-  body:has(.compare-dock) .support-bubble-btn { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 112px) }
+  body:has(.compare-dock) .support-bubble-btn { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 112px); --sb-bottom:calc(max(10px,env(safe-area-inset-bottom)) + 112px) }
   body:has(.compare-dock) .support-popup { bottom:calc(max(10px,env(safe-area-inset-bottom)) + 176px) }
 }
 
@@ -14047,6 +14049,7 @@ body:has(.compare-dock) .support-popup { bottom:calc(max(18px,env(safe-area-inse
   .support-bubble-btn {
     right: 16px;
     bottom: 16px;
+    --sb-bottom: 16px;
     width: 57px;
     height: 57px
   }
@@ -25485,7 +25488,7 @@ body:has(.cookie-consent) .ios-smart-banner { display:none; }
   to { opacity:1; transform:translate(-50%,0); }
 }
 
-body:has(.cookie-consent) .support-bubble-btn { bottom:145px; }
+body:has(.cookie-consent) .support-bubble-btn { --sb-lift:calc(145px - var(--sb-bottom)); }
 body:has(.cookie-consent) .support-popup { bottom:215px; }
 
 /* Support sheets are portaled to body; keep their dashboard theme and contrast. */
@@ -25508,7 +25511,7 @@ body:has(.cookie-consent) .support-popup { bottom:215px; }
 
 @media(max-width:560px) {
   .cookie-consent { bottom:max(12px,env(safe-area-inset-bottom)); width:calc(100% - 24px); max-height:calc(100dvh - 104px); overflow-y:auto; }
-  body:has(.cookie-consent) .support-bubble-btn { bottom:calc(245px + env(safe-area-inset-bottom)); }
+  body:has(.cookie-consent) .support-bubble-btn { --sb-lift:calc(245px + env(safe-area-inset-bottom) - var(--sb-bottom)); }
   body:has(.cookie-consent) .support-popup { bottom:calc(305px + env(safe-area-inset-bottom)); }
 }
 
@@ -26519,7 +26522,7 @@ body:has(.cookie-consent) .support-popup { bottom:215px; }
   .cookie-consent,.cookie-consent.is-editing { bottom:max(10px,env(safe-area-inset-bottom)); width:calc(100% - 20px); max-height:calc(100dvh - 90px); grid-template-columns:1fr; gap:11px; overflow-y:auto; border-radius:20px; padding:14px; }
   .cookie-consent__actions,.cookie-consent.is-editing .cookie-consent__actions { min-width:0; grid-column:auto; grid-template-columns:repeat(3,minmax(0,1fr)); }
   .cookie-consent__actions button { min-height:36px; padding:7px 5px; white-space:normal; font-size:8px; line-height:1.25; }
-  body:has(.cookie-consent) .support-bubble-btn { bottom:calc(190px + env(safe-area-inset-bottom)); }
+  body:has(.cookie-consent) .support-bubble-btn { --sb-lift:calc(190px + env(safe-area-inset-bottom) - var(--sb-bottom)); }
   body:has(.cookie-consent.is-editing) .support-bubble-btn { display:none; }
 }
 
@@ -30673,6 +30676,10 @@ body:has(.cookie-consent) .support-popup { bottom:215px; }
   .rovi-support-hint { right: 1rem; bottom: calc(1rem + 88px); }
 }
 body:has(.cookie-consent) .rovi-support-hint { display: none; }
+/* Çerez kartı açıkken destek düğmesi kartın üstüne translate ile çıkar: bottom değişimi düzen kayması (CLS) sayılıyordu.
+   Son konum eskisiyle aynı (--sb-lift = çerezli bottom − taban bottom; App Store bandı kaydırması korunur). */
+body:has(.cookie-consent) .support-bubble-btn { translate: 0 calc(-1 * var(--sb-lift, 0px)); }
+body:has(.cookie-consent):has(.ios-smart-banner) .support-bubble-btn { translate: 0 calc(-1 * (var(--sb-lift, 0px) + var(--sr-app-banner-h, 0px))); }
 @media (prefers-reduced-motion: reduce) { .rovi-support-online:after, .rovi-support-hint { animation: none !important; } }
 
 /* Reklam/kayıt sayfalarında ince çerez şeridi (components/layout/analytics-scripts.tsx): kayıt düğmesini kapatmaz */
