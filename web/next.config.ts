@@ -33,6 +33,8 @@ const nextConfig: NextConfig = {
     ],
   },
   allowedDevOrigins: ["192.168.1.168"],
+  // Rotaya uymayan adresler (ör. /sehir/<bilinmeyen>) markalı 404 alsın: app/global-not-found.tsx.
+  experimental: { globalNotFound: true },
   // Sık yazılan kısa adresler gerçek 308 ile doğru sayfaya gider (arama motorları için de net).
   async redirects() {
     const aliases: Record<string, string> = {

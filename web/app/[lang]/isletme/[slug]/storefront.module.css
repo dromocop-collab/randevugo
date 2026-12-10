@@ -772,3 +772,26 @@
 @media (prefers-reduced-motion: reduce) {
   .page *, .page *::before, .page *::after, .sheet, .sheetBackdrop, .lightbox { animation: none !important; transition: none !important; }
 }
+
+/* ── Çerez paneli (yalnız işletme sayfası) ──
+   Telefon/tablet: panel (z 250) sabit "Randevu Al" çubuğunun (71 px + güvenli alan) hemen üstünde durur, çubuk açık kalır.
+   Masaüstü: ortalanmış 920 px panel sağdaki yapışkan randevu kartının üstüne biniyordu → sola dayalı, kartın soluna sığan
+   genişlik (≤1240 px'te kart solu = 100% − 376 px; 34 px pay). Panelin metni ve davranışı aynı. */
+@media (max-width: 1023px) {
+  :global(html) :global(body):has(.bottomBar) :global(.cookie-consent),
+  :global(html) :global(body):has(.bottomBar) :global(.cookie-consent.is-editing) {
+    bottom: calc(81px + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 171px - env(safe-area-inset-bottom));
+  }
+}
+@media (min-width: 1024px) {
+  :global(html) :global(body):has(.bottomBar) :global(.cookie-consent),
+  :global(html) :global(body):has(.bottomBar) :global(.cookie-consent.is-editing) {
+    right: auto;
+    left: 18px;
+    width: min(720px, calc(100% - 410px));
+    transform: none;
+    animation-name: cookieDockIn;
+  }
+}
+@keyframes cookieDockIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: none; } }
