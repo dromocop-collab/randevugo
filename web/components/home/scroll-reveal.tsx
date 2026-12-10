@@ -15,8 +15,12 @@ export function ScrollReveal() {
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
-        (entry.target as HTMLElement).dataset.revealState = "in";
-        observer.unobserve(entry.target);
+        const node = entry.target as HTMLElement;
+        node.dataset.revealState = "in";
+        // Yalnız gizliyken görünür alana girenler işaretlenir: iç hareketler (takvim hücreleri, onay tiki, tablo
+        // satırları) bu işarete bağlıdır; ilk ekrandakiler ve JS'siz görünüm hiç oynamaz, titreme olmaz.
+        node.dataset.revealAnim = "";
+        observer.unobserve(node);
       }
     }, { rootMargin: "0px 0px -6% 0px", threshold: 0.06 });
 

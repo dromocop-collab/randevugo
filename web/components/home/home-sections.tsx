@@ -6,6 +6,7 @@ import { AppStoreButtons } from "@/components/marketing/app-store-button";
 import { PLAY_STORE_AVAILABLE } from "@/lib/app-store";
 import type { Business } from "@/types/business";
 import { FeaturedBusinessCard } from "./featured-business-card";
+import { MaskLine } from "./mask-line";
 import { tk } from "@/i18n/config";
 import { getIntlLocale, getT } from "@/i18n/server";
 import styles from "./home.module.css";
@@ -80,7 +81,7 @@ export async function HomeHowItWorks() {
   return <section className={styles.section} aria-labelledby="home-how-title">
     <div className={styles.wrap}>
       <div className={styles.sectionHead} data-reveal="">
-        <div><span className={styles.kicker}>{t("3 KOLAY ADIM")}</span><h2 id="home-how-title">{t("Telefon trafiği yok.")}<br />{t("Sadece birkaç dokunuş.")}</h2></div>
+        <div><span className={styles.kicker}>{t("3 KOLAY ADIM")}</span><h2 id="home-how-title"><MaskLine>{t("Telefon trafiği yok.")}</MaskLine><MaskLine i={1}>{t("Sadece birkaç dokunuş.")}</MaskLine></h2></div>
         <div className={styles.headActions}><Link href="/online-randevu" className={styles.textLink}>{t("Online randevu nasıl çalışır?")} <ArrowRight size={15} /></Link></div>
       </div>
       <ol className={styles.steps}>
@@ -119,7 +120,7 @@ export async function HomeTrust({ businesses }: { businesses: Business[] }) {
   return <section className={styles.section} aria-labelledby="home-trust-title">
     <div className={styles.wrap}>
       <div className={styles.sectionHead} data-reveal="">
-        <div><span className={styles.kicker}>{t("GÜVENLE SEÇ")}</span><h2 id="home-trust-title">{rated.length ? t("Müşterilerin puanladığı yerler.") : t("Kontrol her zaman sende.")}</h2>
+        <div><span className={styles.kicker}>{t("GÜVENLE SEÇ")}</span><h2 id="home-trust-title"><MaskLine>{rated.length ? t("Müşterilerin puanladığı yerler.") : t("Kontrol her zaman sende.")}</MaskLine></h2>
           <p>{rated.length ? t("Öne çıkan işletmelerin müşterilerden aldığı {count} değerlendirmeye göre.", { count: totalReviews.toLocaleString(intlLocale) }) : t("Detaylı işletme profilleri, gerçek müsaitlik ve şeffaf kurallarla kararını rahatça ver.")}</p></div>
       </div>
       {rated.length > 0 && <div className={styles.ratedGrid} data-reveal="">
@@ -143,7 +144,7 @@ export async function HomeAppSection() {
       <div className={styles.appPanel} data-reveal="">
         <div className={styles.appCopy}>
           <span className={styles.eyebrow}><Smartphone size={13} aria-hidden="true" /> {t("MOBİL UYGULAMA")}</span>
-          <h2 id="home-app-title">SeninRandevun<br /><em>{t("artık cebinde.")}</em></h2>
+          <h2 id="home-app-title"><MaskLine>SeninRandevun</MaskLine><MaskLine i={1}><em>{t("artık cebinde.")}</em></MaskLine></h2>
           <p>{t("İşletmeleri keşfet, uygun saati seç ve bütün randevularını iPhone veya Android telefonundan yönet. Hatırlatmalar bildirim olarak gelsin.")}</p>
           <div className={styles.storeButtons}><AppStoreButtons compact /></div>
           <small className={styles.appNote}><BadgeCheck size={13} aria-hidden="true" /> {PLAY_STORE_AVAILABLE ? t("iPhone ve Android'de · Müşteriler için ücretsiz") : t("iPhone'da yayında · Android sürümü çok yakında Google Play'de")}</small>
@@ -174,7 +175,7 @@ export async function HomeBusinessBand() {
       <div className={styles.band} data-reveal="">
         <div>
           <span className={styles.kicker}><Building2 size={13} aria-hidden="true" /> {t("İŞLETMELER İÇİN")}</span>
-          <h2 id="home-biz-title">{t("Takvimin düzenlensin.")}<br />{t("Günün sadeleşsin.")}</h2>
+          <h2 id="home-biz-title"><MaskLine>{t("Takvimin düzenlensin.")}</MaskLine><MaskLine i={1}>{t("Günün sadeleşsin.")}</MaskLine></h2>
           <p>{t("Online randevu sayfanı oluştur; hizmetlerini, çalışanlarını, çalışma saatlerini ve müşteri ilişkilerini tek panelden yönet.")}</p>
           <ul><li><Check size={14} aria-hidden="true" /> {t("İlk ay ücretsiz")}</li><li><Check size={14} aria-hidden="true" /> {t("Kredi kartı gerekmez")}</li><li><Check size={14} aria-hidden="true" /> {t("Kolay kurulum")}</li></ul>
         </div>
@@ -196,7 +197,7 @@ export async function HomeFaq({ items }: { items: readonly (readonly string[])[]
     <div className={`${styles.wrap} ${styles.faqLayout}`}>
       <div className={styles.faqIntro} data-reveal="">
         <span className={styles.kicker}>{t("MERAK ETTİKLERİN")}</span>
-        <h2 id="home-faq-title">{t("Randevu almadan önce.")}</h2>
+        <h2 id="home-faq-title"><MaskLine>{t("Randevu almadan önce.")}</MaskLine></h2>
         <p>{t("SeninRandevun müşteriler için kolay, hızlı ve ücretsiz bir keşif deneyimidir.")}</p>
         <Link href="/yardim-merkezi" className={styles.textLink}>{t("Yardım merkezi")} <ArrowRight size={15} /></Link>
         <span className={styles.faqTrust}><ShieldCheck size={15} aria-hidden="true" /> {t("Sorun mu var?")} <Link href="/iletisim">{t("Bize yaz")}</Link></span>

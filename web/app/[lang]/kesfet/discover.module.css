@@ -520,6 +520,9 @@
 }
 @media (min-width: 1280px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
+/* Basma geri bildirimi: kısayol ve öneri çipleri de kategori çipleri gibi basınca hafifçe içe göçer. */
+.quickBtn, .suggestChip { transition: transform 0.15s ease; }
+.quickBtn:active, .suggestChip:active { transform: scale(0.97); }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes sheetIn { from { transform: translateY(100%); } }
@@ -529,5 +532,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .card, .suggest, .sheet, .sheetBackdrop, .heartOn svg, .skeleton i, .live.busy i { animation: none !important; }
-  .card, .cover img { transition: none; }
+  .card, .cover img, .quickBtn, .suggestChip { transition: none; }
 }

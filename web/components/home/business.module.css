@@ -429,6 +429,42 @@
 .final > p { max-width: 460px; margin: 12px 0 0; color: rgb(255 255 255 / 0.74); font-size: 15px; line-height: 1.6; }
 .finalActions { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; margin-top: 22px; }
 
+/* ─────────────── Fiyatlar: hareket katmanı (yalnız transform/opacity ve SVG çizgisi) ───────────────
+   Giriş metni ana sayfadaki gibi yalnız yükselir (opaklık hep 1: başlık ilk boyamada görünür, LCP gecikmez).
+   Dönem seçici ve paket kartları sırayla yerine oturur (yine yalnız transform). Fill "backwards": animasyon
+   bitince kartın kendi hover kalkışı çalışır. */
+.priceHero .eyebrow, .priceHero .title, .priceHero .lead { animation-name: heroRise; }
+@keyframes heroRise { from { transform: translateY(14px); } to { transform: none; } }
+.pricing .cycle { animation: heroRise 0.7s 0.14s var(--ease) backwards; }
+.planGrid > .planCard { animation: heroRise 0.8s var(--ease) backwards; animation-delay: calc(0.2s + var(--k, 0) * 80ms); }
+.planGrid > .planCard:nth-child(2) { --k: 1; }
+.planGrid > .planCard:nth-child(3) { --k: 2; }
+.planGrid > .planCard:nth-child(4) { --k: 3; }
+.planCard { transition: transform 0.35s var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .planCard:hover { transform: translateY(-4px); }
+}
+/* Aylık/yıllık değişince fiyat aşağıdan kısa bir kayma ile gelir (metin aynı). */
+.priceSwap { display: inline-block; animation: priceSwap 0.28s var(--ease); }
+@keyframes priceSwap { from { opacity: 0.35; transform: translateY(8px); } }
+
+/* Karşılaştırma tablosu: görünür alana girince satırlar sırayla belirir, SeninRandevun tikleri çizilir. */
+.page [data-reveal-anim] .table tbody tr { animation: rowIn 0.5s var(--ease) backwards; animation-delay: calc(0.18s + var(--r, 0) * 60ms); }
+.page [data-reveal-anim] .compareUs svg path { stroke-dasharray: 24; animation: tickDraw 0.45s var(--ease) backwards; animation-delay: calc(0.45s + var(--r, 0) * 60ms); }
+.table tbody tr:nth-child(2) { --r: 1; }
+.table tbody tr:nth-child(3) { --r: 2; }
+.table tbody tr:nth-child(4) { --r: 3; }
+.table tbody tr:nth-child(5) { --r: 4; }
+.table tbody tr:nth-child(6) { --r: 5; }
+.table tbody tr:nth-child(n + 7) { --r: 6; }
+@keyframes rowIn { from { opacity: 0; transform: translateY(10px); } }
+@keyframes tickDraw { from { stroke-dashoffset: 24; opacity: 0; } 20% { opacity: 1; } }
+
+/* Basma geri bildirimi. */
+.btnLime:active, .btnGhost:active, .planCta:active { transform: scale(0.97); transition-duration: 0.1s; }
+.cycle button { transition: color 0.25s, transform 0.16s var(--ease); }
+.cycle button:active { transform: scale(0.97); }
+
 /* ─────────────── Kaydırma animasyonu ─────────────── */
 .page [data-reveal] { transition: opacity 0.75s var(--ease), transform 0.75s var(--ease), box-shadow 0.35s var(--ease), border-color 0.35s; transition-delay: calc(var(--i, 0) * 70ms), calc(var(--i, 0) * 70ms), 0s, 0s; }
 .page [data-reveal-state="out"] { opacity: 0; transform: translateY(22px); }

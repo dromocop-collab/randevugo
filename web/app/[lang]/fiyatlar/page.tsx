@@ -6,6 +6,7 @@ import { RoviMascot } from "@/components/brand/rovi-mascot";
 import { BusinessFaq } from "@/components/home/business-sections";
 import { BusinessCtaLink, PricingPlans } from "@/components/home/pricing-plans";
 import { ScrollReveal } from "@/components/home/scroll-reveal";
+import { MaskLine } from "@/components/home/mask-line";
 import { loadPublicPlans } from "@/components/home/public-plans";
 import type { PlatformPlan } from "@/features/subscriptions/platform-plan-domain";
 import { ALL_SUBSCRIPTION_ENTITLEMENTS, SUBSCRIPTION_ENTITLEMENTS, entitlementLabel } from "@/constants/subscription-entitlements";
@@ -106,8 +107,8 @@ export default async function PricingPage() {
       <div className={styles.wrap}>
         <div className={styles.sectionHead} data-reveal="">
           <div><span className={styles.kicker}>{t("PAKET KAPSAMI")}</span>{multiple
-            ? <><h2 id="price-scope-title">{t("Paketleri")}<br /><em>{t("yan yana karşılaştırın.")}</em></h2><p>{t("Her pakette hangi modüllerin açık olduğunu görün. Yeni özellikler geldikçe paketlere eklenir.")}</p></>
-            : <><h2 id="price-scope-title">{t("Her modül açık,")}<br /><em>{t("her gün kullanılır.")}</em></h2><p>{t("Paketlerde yayınlanan tüm yetkiler. Yeni özellikler geldikçe pakete eklenir.")}</p></>}</div>
+            ? <><h2 id="price-scope-title"><MaskLine>{t("Paketleri")}</MaskLine><MaskLine i={1}><em>{t("yan yana karşılaştırın.")}</em></MaskLine></h2><p>{t("Her pakette hangi modüllerin açık olduğunu görün. Yeni özellikler geldikçe paketlere eklenir.")}</p></>
+            : <><h2 id="price-scope-title"><MaskLine>{t("Her modül açık,")}</MaskLine><MaskLine i={1}><em>{t("her gün kullanılır.")}</em></MaskLine></h2><p>{t("Paketlerde yayınlanan tüm yetkiler. Yeni özellikler geldikçe pakete eklenir.")}</p></>}</div>
         </div>
         {plans.length > 1 ? <div className={styles.tableWrap} data-reveal="">
           <table className={styles.table}>
@@ -133,7 +134,7 @@ export default async function PricingPage() {
     <section className={styles.section} aria-labelledby="price-compare-title">
       <div className={styles.wrap}>
         <div className={styles.sectionHead} data-reveal="">
-          <div><span className={styles.kicker}>{t("FARKI GÖRÜN")}</span><h2 id="price-compare-title">{t("Defter ve telefon yerine")}<br /><em>{t("tek akıllı sistem.")}</em></h2></div>
+          <div><span className={styles.kicker}>{t("FARKI GÖRÜN")}</span><h2 id="price-compare-title"><MaskLine>{t("Defter ve telefon yerine")}</MaskLine><MaskLine i={1}><em>{t("tek akıllı sistem.")}</em></MaskLine></h2></div>
         </div>
         <div className={styles.tableWrap} data-reveal="">
           <table className={`${styles.table} ${styles.compare}`}>
@@ -152,7 +153,7 @@ export default async function PricingPage() {
     <section className={styles.section} aria-labelledby="price-steps-title">
       <div className={styles.wrap}>
         <div className={styles.sectionHead} data-reveal="">
-          <div><span className={styles.kicker}>{t("3 ADIMDA HAZIR")}</span><h2 id="price-steps-title">{t("Bugün başlayın,")}<br /><em>{t("bugün randevu alın.")}</em></h2></div>
+          <div><span className={styles.kicker}>{t("3 ADIMDA HAZIR")}</span><h2 id="price-steps-title"><MaskLine>{t("Bugün başlayın,")}</MaskLine><MaskLine i={1}><em>{t("bugün randevu alın.")}</em></MaskLine></h2></div>
           <Link href="/isletmeler" className={styles.textLink}>{t("İşletmeler için SeninRandevun")} <ArrowRight size={15} aria-hidden="true" /></Link>
         </div>
         <ol className={styles.startSteps}>
@@ -173,7 +174,7 @@ export default async function PricingPage() {
         <div className={styles.final} data-reveal="">
           <RoviMascot size={110} mood="happy" alt="" className={styles.finalRovi} />
           <span className={styles.kickerLight}><CalendarCheck2 size={13} aria-hidden="true" /> {trialDays ? t("{count} GÜN ÜCRETSİZ", { count: trialDays }) : t("HEMEN BAŞLAYIN")}</span>
-          <h2 id="price-final-title">{t("İşletme sisteminizi")}<br /><em>{t("bugün kurun.")}</em></h2>
+          <h2 id="price-final-title"><MaskLine>{t("İşletme sisteminizi")}</MaskLine><MaskLine i={1}><em>{t("bugün kurun.")}</em></MaskLine></h2>
           <p>{t("Kredi kartı ve kurulum ücreti yok. Beğenmezseniz hiçbir şey ödemezsiniz.")}</p>
           <div className={styles.finalActions}><BusinessCtaLink className={styles.btnLime} /></div>
         </div>
