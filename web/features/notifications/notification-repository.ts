@@ -1,7 +1,7 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Unsubscribe } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Unsubscribe } from "firebase/firestore";
 import { getDb } from "@/lib/firebase/firestore";
 import { mapDoc } from "@/lib/firebase/mapper";
-import type { NotificationItem, NotificationType } from "@/types/notification";
+import type { NotificationItem } from "@/types/notification";
 
 export async function listNotifications(businessId: string): Promise<NotificationItem[]> {
   const db = getDb();
@@ -23,18 +23,7 @@ export function subscribeNotifications(
   );
 }
 
-export async function createNotification(
-  businessId: string,
-  payload: { type: NotificationType; title: string; body: string; relatedAppointmentId?: string }
-): Promise<void> {
-  const db = getDb();
-  await addDoc(collection(db, "businesses", businessId, "notifications"), {
-    ...payload,
-    isRead: false,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-}
+// Bildirimleri yalnız sunucu (Admin SDK) oluşturur; firestore.rules istemci create'ini reddeder.
 
 export async function markNotificationRead(
   businessId: string,

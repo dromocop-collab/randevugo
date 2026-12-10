@@ -633,7 +633,11 @@ service cloud.firestore {
       // Notifications
       match /notifications/{notifId} {
         allow read: if isMember(businessId) || isPlatformAdmin();
-        allow write: if isMember(businessId) || isPlatformAdmin();
+        // Bildirimleri yalnız sunucu (Admin SDK) yazar; üye yalnız okundu işaretler ve siler.
+        allow create: if false;
+        allow update: if (isMember(businessId) || isPlatformAdmin()) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isRead", "updatedAt"]);
+        allow delete: if isMember(businessId) || isPlatformAdmin();
       }
 
       // Event-driven business automation rules

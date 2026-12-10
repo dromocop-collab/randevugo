@@ -384,10 +384,12 @@ function htmlSafe(value: unknown): string {
 }
 
 async function isPlatformAdminAccount(uid: string, email?: string | null) {
-  if (email?.trim().toLowerCase() === "cihatwin@gmail.com") return true;
-  if (!email) {
+  // E-posta eşleşmesi tek başına yetmez: Firestore/Storage kuralları gibi doğrulanmış
+  // e-posta şartı aranır (doğrulanmamış e-posta/şifre hesabı süper admin sayılmaz).
+  if (!email || email.trim().toLowerCase() === "cihatwin@gmail.com") {
     try {
-      if ((await auth.getUser(uid)).email?.trim().toLowerCase() === "cihatwin@gmail.com") return true;
+      const user = await auth.getUser(uid);
+      if (user.email?.trim().toLowerCase() === "cihatwin@gmail.com" && user.emailVerified === true) return true;
     } catch {
       // Continue with the platformAdmins collection check.
     }
@@ -1178,11 +1180,30 @@ export const getMyCustomerBenefits = onCall(
       [...new Map(rows.map((row) => [row.ref.path, row])).values()];
     const packageRows = uniqueDocs([...packageSnapshots.flatMap((snapshot) => snapshot.docs), ...linkedPackageRows.docs]);
     const loyaltyRows = uniqueDocs(loyaltySnapshots.flatMap((snapshot) => snapshot.docs));
-    if (customerRows.some((row) => row.data().userId !== uid) || packageRows.some((row) => row.data().customerUserId !== uid)) {
+    // Misafir kaydı (bağsız) ya da silinmiş hesaba bağlı kalmış kayıt bu hesaba bağlanır;
+    // başka ETKİN bir hesaba bağlı kayıt sessizce devralınmaz.
+    const ownerOf = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+    const foreignOwners = [...new Set([
+      ...customerRows.map((row) => ownerOf(row.data().userId)),
+      ...packageRows.map((row) => ownerOf(row.data().customerUserId)),
+    ].filter((owner) => owner && owner !== uid))].slice(0, 100);
+    const activeOwners = new Set<string>();
+    if (foreignOwners.length) {
+      try {
+        const found = await auth.getUsers(foreignOwners.map((owner) => ({ uid: owner })));
+        found.users.forEach((user) => activeOwners.add(user.uid));
+      } catch {
+        foreignOwners.forEach((owner) => activeOwners.add(owner)); // Emin olunamıyorsa devralma.
+      }
+    }
+    const canClaim = (value: unknown) => { const owner = ownerOf(value); return owner !== uid && !activeOwners.has(owner); };
+    const customersToLink = customerRows.filter((row) => canClaim(row.data().userId));
+    const packagesToLink = packageRows.filter((row) => canClaim(row.data().customerUserId));
+    if (customersToLink.length || packagesToLink.length) {
       const repair = db.batch();
-      customerRows.filter((row) => row.data().userId !== uid)
+      customersToLink
         .forEach((row) => repair.set(row.ref, { userId: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true }));
-      packageRows.filter((row) => row.data().customerUserId !== uid)
+      packagesToLink
         .forEach((row) => repair.set(row.ref, { customerUserId: uid, updatedAt: FieldValue.serverTimestamp() }, { merge: true }));
       await repair.commit();
     }
@@ -9826,7 +9847,7 @@ export const sendEmailVerificationCode = onCall(
 
     // Store the code
     await codeDocRef.set({
-      code,
+      codeHash: otpHash(email, code),
       email,
       type: "email_verification",
       attempts: 0,
@@ -9860,36 +9881,69 @@ export const verifyEmailCode = onCall(
     }
 
     const codeDocRef = db.doc(`emailVerificationCodes/${email}`);
-    const codeSnap = await codeDocRef.get();
+    const normalizedCode = inputCode.trim();
 
-    if (!codeSnap.exists) {
+    // Kontrol, deneme sayacı ve tek kullanımlık tüketim tek transaction içinde
+    // (verifyPhoneCode / resetPasswordWithCode deseni): paralel tahminler sınırı aşamaz,
+    // doğru kod yalnız bir kez kabul edilir.
+    type EmailVerifyOutcome =
+      | { status: "missing" | "expired" | "locked" | "valid" }
+      | { status: "invalid"; remainingAttempts: number };
+    const verification = await db.runTransaction<EmailVerifyOutcome>(async (tx) => {
+      const codeSnap = await tx.get(codeDocRef);
+      if (!codeSnap.exists) return { status: "missing" };
+      const codeData = codeSnap.data()!;
+
+      const expiresAt = codeData.expiresAt as Timestamp | undefined;
+      if (!expiresAt || expiresAt.toMillis() < Date.now()) {
+        tx.delete(codeDocRef);
+        return { status: "expired" };
+      }
+
+      const attempts = Number(codeData.attempts ?? 0);
+      if (!Number.isFinite(attempts) || attempts >= 5) {
+        tx.delete(codeDocRef);
+        return { status: "locked" };
+      }
+
+      const storedHash = typeof codeData.codeHash === "string" ? codeData.codeHash : "";
+      // Eski (düz metin) kayıtlar yalnızca 5 dakikalık geçiş süresince kabul edilir.
+      const legacyCode = typeof codeData.code === "string" ? codeData.code : "";
+      const codeMatches = storedHash
+        ? storedHash === otpHash(email, normalizedCode)
+        : legacyCode !== "" && legacyCode === normalizedCode;
+
+      if (!codeMatches) {
+        const nextAttempts = attempts + 1;
+        if (nextAttempts >= 5) tx.delete(codeDocRef);
+        else tx.update(codeDocRef, { attempts: nextAttempts });
+        return { status: "invalid", remainingAttempts: Math.max(0, 5 - nextAttempts) };
+      }
+
+      tx.delete(codeDocRef);
+      return { status: "valid" };
+    });
+
+    if (verification.status === "missing") {
       throw new HttpsError("not-found", "Doğrulama kodu bulunamadı. Lütfen tekrar kod gönderin.");
     }
-
-    const codeData = codeSnap.data()!;
-
-    const expiresAt = codeData.expiresAt as Timestamp | undefined;
-    if (expiresAt && expiresAt.toMillis() < Date.now()) {
-      await codeDocRef.delete();
+    if (verification.status === "expired") {
       throw new HttpsError("deadline-exceeded", "Kodun süresi doldu. Lütfen yeni kod gönderin.");
     }
-
-    const attempts = Number(codeData.attempts ?? 0);
-    if (attempts >= 5) {
-      await codeDocRef.delete();
+    if (verification.status === "locked") {
       throw new HttpsError("permission-denied", "Çok fazla hatalı deneme. Yeni kod gönderin.");
     }
-
-    if (codeData.code !== inputCode.trim()) {
-      await codeDocRef.update({ attempts: FieldValue.increment(1) });
-      throw new HttpsError("invalid-argument", `Yanlış kod. ${4 - attempts} deneme hakkınız kaldı.`);
+    if (verification.status === "invalid") {
+      throw new HttpsError(
+        verification.remainingAttempts === 0 ? "permission-denied" : "invalid-argument",
+        verification.remainingAttempts === 0
+          ? "Çok fazla hatalı deneme. Yeni kod gönderin."
+          : `Yanlış kod. ${verification.remainingAttempts} deneme hakkınız kaldı.`
+      );
     }
 
+    // Yan etkiler yalnız transaction kodu tükettikten sonra.
     await Promise.all([
-      codeDocRef.update({
-        verified: true,
-        verifiedAt: FieldValue.serverTimestamp(),
-      }),
       auth.updateUser(uid, { emailVerified: true }),
       db.doc(`users/${uid}`).set({ emailVerified: true, emailVerifiedAt: FieldValue.serverTimestamp() }, { merge: true }),
     ]);

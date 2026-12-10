@@ -246,3 +246,23 @@ test("WhatsApp memnuniyet yanıtları: yönetici okur, kimse yazamaz, personel v
   await assertFails(setDoc(doc(as("owner"), `businesses/${BIZ}/feedback/a2`), { rating: 5 }));
   await assertFails(getDoc(doc(as("owner"), `whatsappFollowUps/${BIZ}_a1`)));
 });
+
+// ── İşletme bildirimleri: yalnız sunucu yazar; üye okundu işaretler ve siler ──
+test("bildirim: üye sahte 'system' bildirimi oluşturamaz, metni değiştiremez; okundu işaretler ve siler", async () => {
+  const { serverTimestamp, addDoc } = await import("firebase/firestore");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `businesses/${BIZ}/notifications/n1`), { type: "new_appointment", title: "Yeni randevu", body: "x", isRead: false });
+  });
+  await assertFails(addDoc(collection(as("staff1"), `businesses/${BIZ}/notifications`), {
+    type: "system", title: "Aboneliğiniz askıya alındı", body: "Ödemeyi IBAN'a yapın", isRead: false, createdAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(as("owner"), `businesses/${BIZ}/notifications/sahte`), { type: "system", title: "x", isRead: false }));
+  await assertFails(updateDoc(doc(as("staff1"), `businesses/${BIZ}/notifications/n1`), { title: "Değiştirildi", type: "system" }));
+  await assertFails(updateDoc(doc(as("attacker"), `businesses/${BIZ}/notifications/n1`), { isRead: true }));
+  // Web: updateDoc {isRead, updatedAt}; iOS: setData(merge) {isRead, updatedAt}
+  await assertSucceeds(updateDoc(doc(as("staff1"), `businesses/${BIZ}/notifications/n1`), { isRead: true, updatedAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(as("manager"), `businesses/${BIZ}/notifications/n1`), { isRead: true, updatedAt: serverTimestamp() }, { merge: true }));
+  await assertSucceeds(getDoc(doc(as("staff1"), `businesses/${BIZ}/notifications/n1`)));
+  await assertFails(deleteDoc(doc(as("attacker"), `businesses/${BIZ}/notifications/n1`)));
+  await assertSucceeds(deleteDoc(doc(as("owner"), `businesses/${BIZ}/notifications/n1`)));
+});

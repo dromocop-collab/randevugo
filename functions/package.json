@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "test": "npm run build && node scripts/deploy-functions.mjs --kontrol && node --test src/*domain.test.mjs src/live-queue-notifications.test.mjs src/live-queue-wait-engine.test.mjs src/email-templates.test.mjs src/appointment-pass-domain.test.mjs src/pkpass-signer.test.mjs",
     "test:rules": "cd .. && firebase --project demo-randevugo-rules emulators:exec --only firestore,storage \"node --test --test-concurrency=1 functions/test-rules/*.test.mjs\"",
+    "test:callable": "npm run build && cd .. && firebase --project demo-randevugo-callable emulators:exec --only auth,firestore \"node --test --test-concurrency=1 functions/test-callable/*.test.mjs\"",
     "deploy:grup": "node scripts/deploy-functions.mjs"
   },
   "dependencies": {
