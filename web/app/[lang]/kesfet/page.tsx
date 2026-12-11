@@ -3,6 +3,8 @@ import { ArrowUpRight, BadgeCheck, BriefcaseBusiness, CalendarCheck2, ShieldChec
 import { MarketingFooter, MarketingHeader } from "@/components/marketing/marketing-shell";
 import { RoviMascot } from "@/components/brand/rovi-mascot";
 import { DiscoverInteractive } from "./kesfet-client";
+import { DISCOVER_FILTER_ATTR, DISCOVER_FILTER_PARAMS } from "./filter-params";
+import { getInitialDiscoveryResults } from "@/features/discovery/initial-results";
 import { JsonLd } from "@/components/seo/json-ld";
 import { LinkCloud } from "@/components/seo/link-cloud";
 import { SEO_CATEGORIES, localizeSeoCategory } from "@/lib/seo/categories";
@@ -17,7 +19,7 @@ import styles from "./discover.module.css";
 export const revalidate = 3600;
 
 export default async function DiscoverPage() {
-  const [index, t, locale] = await Promise.all([getSeoIndex(), getT(), getLocale()]);
+  const [index, t, locale, initialResults] = await Promise.all([getSeoIndex(), getT(), getLocale(), getInitialDiscoveryResults()]);
   const cities = groupByCity(index);
   const combos = cities
     .flatMap((city) => categoryCounts(city.businesses).map((item) => ({ city, item })))
@@ -60,7 +62,10 @@ export default async function DiscoverPage() {
         </section>
 
         <JsonLd data={jsonLd} />
-        <DiscoverInteractive />
+        {/* Filtreli bağlantıyla açılınca (ör. ?category=berber) sunucudaki filtresiz kartlar JS gelene kadar
+            gösterilmez, eskisi gibi iskelet görünür (discover.module.css .initialCards / .initialSkeleton). */}
+        <script dangerouslySetInnerHTML={{ __html: `if(/[?&](${DISCOVER_FILTER_PARAMS.join("|")})=/.test(location.search))document.documentElement.setAttribute(${JSON.stringify(DISCOVER_FILTER_ATTR)},"")` }} />
+        <DiscoverInteractive initialResults={initialResults} />
 
         {/* Sunucuda çizilen dizin: JavaScript çalışmadan da tüm şehir/kategori/işletme sayfalarına bağlantı verir. */}
         {index.length > 0 && (

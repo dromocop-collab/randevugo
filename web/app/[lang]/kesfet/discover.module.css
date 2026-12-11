@@ -524,6 +524,9 @@
 .quickBtn, .suggestChip { transition: transform 0.15s ease; }
 .quickBtn:active, .suggestChip:active { transform: scale(0.97); }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+/* İlk kart LCP görselini taşır: opacity ile gizlenirse LCP animasyon bitimine kayıyor (telefonda ~1,2 sn). Yalnız kayar. */
+.cardPriority { animation-name: riseMove; }
+@keyframes riseMove { from { transform: translateY(14px); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes sheetIn { from { transform: translateY(100%); } }
 @keyframes shimmer { to { background-position: -200% 0; } }
@@ -534,3 +537,9 @@
   .card, .suggest, .sheet, .sheetBackdrop, .heartOn svg, .skeleton i, .live.busy i { animation: none !important; }
   .card, .cover img, .quickBtn, .suggestChip { transition: none; }
 }
+
+/* Sunucudan gelen ilk kartlar; filtreli adresle açılışta (page.tsx satır içi betiği <html>'e işaret koyar)
+   JS gelene kadar gizlenir ve eskisi gibi iskelet görünür. */
+.initialSkeleton { display: none; }
+:global(html[data-kesfet-filtre]) .initialSkeleton { display: grid; }
+:global(html[data-kesfet-filtre]) .initialCards { display: none; }
