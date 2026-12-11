@@ -399,9 +399,9 @@ export function DiscoverInteractive() {
               </div>
             )}
           </form>
-          <button type="button" className={styles.filterBtn} onClick={() => setSheetOpen(true)} aria-label={sheetFilterCount ? t("Filtreler, {count} aktif", { count: sheetFilterCount }) : t("Filtreler")}>
+          <button type="button" className={styles.filterBtn} onClick={() => setSheetOpen(true)} aria-label={sheetFilterCount ? t("Filtrele, {count} aktif", { count: sheetFilterCount }) : t("Filtrele")}>
             <SlidersHorizontal size={20} /><span>{t("Filtrele")}</span>
-            {sheetFilterCount > 0 && <i className={styles.filterCount}>{sheetFilterCount}</i>}
+            {sheetFilterCount > 0 && <>{" "}<i className={styles.filterCount}>{sheetFilterCount}</i></>}
           </button>
         </div>
 

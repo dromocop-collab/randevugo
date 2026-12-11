@@ -58,7 +58,7 @@ export function SuggestBusinessForm({ city: fixedCity, initialCity = "" }: { cit
       </label>
       {fixedCity ? null : (
         <div className={s.field}><label htmlFor={`${ids}-city`}>{t("Şehir")}</label>
-          <CitySelect id={`${ids}-city`} value={city} onChange={setCity} placeholder={t("Şehir seç veya yaz")} inputClassName={s.input} />
+          <CitySelect id={`${ids}-city`} value={city} onChange={setCity} placeholder={t("Şehir seç veya yaz")} inputClassName={s.input} autoComplete="off" />
         </div>
       )}
       <label className={s.field} htmlFor={`${ids}-category`}><span>{t("Kategori (isteğe bağlı)")}</span>
