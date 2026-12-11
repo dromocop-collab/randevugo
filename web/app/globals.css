@@ -30692,3 +30692,13 @@ body:has(.cookie-consent):has(.ios-smart-banner) .support-bubble-btn { translate
 .cookie-consent-slim button:focus-visible { outline:2px solid #c9f45b; outline-offset:2px; }
 @media (max-width:520px) { .cookie-consent-slim p { font-size:11px; } .cookie-consent-slim > div button { padding:0 10px; } }
 @media (prefers-reduced-motion:reduce) { .cookie-consent-slim { animation:none; } }
+
+/* Vitrin başlık satırı maskesi (components/home/mask-line.tsx; ana sayfa + fiyatlar). Satır kendi kutusunda aşağıdan
+   yükselir. Kırpma clip-path ile kutunun biraz dışından (inset eksi değer): harf uzantıları (ğ, ş, İ) kesilmez, iç/dış
+   boşluk eklenmediği için satır yüksekliği ve konumu `<br />` ile ayrılmış hâliyle birebir aynı. Yalnız ScrollReveal'ın
+   gizlediği (ilk ekranda olmayan) başlıklarda oynar; JS yoksa ya da hareket azaltma açıksa düz metindir. Ayrı CSS
+   modülü yerine burada: paylaşılan modül ana sayfaya fiyatlar CSS'ini de çekiyordu (fazladan istek, LCP +60 ms). */
+.mask-line { display:block; clip-path:inset(-0.3em -0.5em -0.3em -0.5em); }
+.mask-line > span { display:block; transition:transform .9s cubic-bezier(0.22,1,0.36,1); transition-delay:calc(var(--l,0) * 90ms + 120ms); }
+[data-reveal-state="out"] .mask-line > span { transform:translateY(150%); }
+@media (prefers-reduced-motion:reduce) { .mask-line > span { transition:none; } [data-reveal-state="out"] .mask-line > span { transform:none; } }

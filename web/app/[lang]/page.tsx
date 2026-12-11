@@ -8,6 +8,7 @@ import { listDynamicCategories } from "@/features/categories/category-request-re
 import { CustomerLiveHome } from "@/features/live-queue/customer-live-home";
 import { HomeLiveNow } from "@/components/home/home-live-now";
 import { ScrollReveal } from "@/components/home/scroll-reveal";
+import { MaskLine } from "@/components/home/mask-line";
 import { HomeAppSection, HomeBusinessBand, HomeFaq, HomeHeroArt, HomeHeroIntro, HomeHowItWorks, HomeTrust } from "@/components/home/home-sections";
 import styles from "@/components/home/home.module.css";
 import { createPublicMetadata, safeJsonLd, SEO_SITE_URL } from "@/lib/seo/metadata";
@@ -102,7 +103,7 @@ export default async function HomePage() {
         <div className={`${styles.wrap} ${styles.seoHub}`}>
           <div className={styles.seoIntro} data-reveal="">
             <span className={styles.kicker}><Compass size={13} aria-hidden="true"/> {t("TÜRKİYE'NİN RANDEVU REHBERİ")}</span>
-            <h2 id="home-seo-title">{t("İhtiyacın olan uzman,")}<br/><em>{t("birkaç dokunuş uzağında.")}</em></h2>
+            <h2 id="home-seo-title"><MaskLine>{t("İhtiyacın olan uzman,")}</MaskLine><MaskLine i={1}><em>{t("birkaç dokunuş uzağında.")}</em></MaskLine></h2>
             <p>{t("SeninRandevun; yerel işletmeleri, sundukları hizmetleri ve gerçek müsaitliklerini tek bir deneyimde buluşturur. Telefon trafiği olmadan araştır, karşılaştır ve online randevunu oluştur.")}</p>
             <Link href="/online-randevu" className={styles.textLink}>{t("Online randevu nasıl çalışır?")} <ArrowRight size={15}/></Link>
           </div>

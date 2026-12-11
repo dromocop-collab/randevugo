@@ -776,6 +776,51 @@
 .page [data-reveal] { transition: opacity 0.75s var(--ease), transform 0.75s var(--ease); transition-delay: calc(var(--i, 0) * 70ms); }
 .page [data-reveal-state="out"] { opacity: 0; transform: translateY(22px); }
 
+/* ─────────────── Hareket katmanı (yalnız transform/opacity ve SVG çizgisi) ───────────────
+   "Randevu tık diye oluşur": giriş görselinde müsait saatler sırayla dolar, seçili saat bir kez işaretlenir, onay
+   kartının tiki çizilir. Nasıl çalışır kartlarında aynı akış kart görünür alana girince (data-reveal-anim) oynar.
+   Başlangıç durumları yalnız animasyonun "backwards" dolgusunda: animasyon kapalıysa (hareket azaltma) her şey
+   son hâlinde görünür. Giriş başlığı ve görseli (LCP) bu katmana dahil değil. */
+.slotRow { --slot-base: 0.62s; }
+.slotRow i, .page [data-reveal-anim] .demoSlots i {
+  animation: slotIn 0.45s var(--ease) backwards;
+  animation-delay: calc(var(--slot-base, 0.3s) + var(--k, 0) * 70ms);
+}
+.slotRow i:nth-child(2), .demoSlots i:nth-child(2) { --k: 1; }
+.slotRow i:nth-child(3), .demoSlots i:nth-child(3) { --k: 2; }
+.demoSlots i:nth-child(4) { --k: 3; }
+.slotRow .slotOn, .page [data-reveal-anim] .demoSlots .slotOn {
+  animation-name: slotIn, slotPick;
+  animation-duration: 0.45s, 0.5s;
+  animation-timing-function: var(--ease), var(--ease);
+  animation-fill-mode: backwards, none;
+  animation-delay: calc(var(--slot-base, 0.3s) + var(--k, 0) * 70ms), calc(var(--slot-base, 0.3s) + 0.55s);
+}
+@keyframes slotIn { from { opacity: 0; transform: translateY(6px) scale(0.96); } }
+@keyframes slotPick { 40% { transform: scale(1.12); } }
+
+/* Onay: ikon kutusu yerine oturur, tik çizilir (lucide Check yolu ~23 birim). */
+.floatIcon { animation: iconPop 0.5s 0.85s var(--ease) backwards; }
+.floatIcon svg path, .page [data-reveal-anim] .demoDone > svg path { stroke-dasharray: 24; animation: tickDraw 0.5s 1.05s var(--ease) backwards; }
+.page [data-reveal-anim] .demoDone > svg path { animation-delay: 0.55s; }
+@keyframes iconPop { from { opacity: 0; transform: scale(0.7); } }
+@keyframes tickDraw { from { stroke-dashoffset: 24; opacity: 0; } 20% { opacity: 1; } }
+
+/* Uygulama bölümü: telefon maketi kaydırdıkça panelin dibinden yerine yükselir (kaydırmaya bağlı, ana iş
+   parçacığı dışında). Desteklemeyen tarayıcıda telefon olduğu gibi durur. Panel taşmayı kırptığı için aşağı
+   kayma görünmez; yukarı hiç çıkmaz (altta boşluk açılmaz). Zaman çizelgesi panelin kendisinde: panel
+   overflow:hidden olduğu için kendi içi kaydırma kabı sayılır, içerideki bir öğeye bağlanınca ilerlemez. */
+@supports (animation-timeline: view()) {
+  .appPanel { view-timeline: --app-panel block; }
+  .phone { animation: phoneRise linear both; animation-timeline: --app-panel; animation-range: entry 10% cover 45%; }
+}
+@keyframes phoneRise { from { transform: translateY(64px); } to { transform: none; } }
+
+/* Basma geri bildirimi (dokunmatikte de). */
+.btnLime:active, .btnGhostLight:active, .quickChip:active, .arrows button:active { transform: scale(0.97); transition-duration: 0.1s; }
+.searchForm button[type="submit"] { transition: transform 0.16s var(--ease); }
+.searchForm button[type="submit"]:active { transform: scale(0.98); }
+
 /* Telefonda çerez paneli ve Rovi destek düğmesi ilk ekranda arama formunu örtmesin:
    panel (ana sayfada) üst menünün hemen altına çıkar, destek düğmesi normal yerinde (sağ alt) kalır. */
 @media (max-width: 680px) {

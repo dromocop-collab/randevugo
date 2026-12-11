@@ -4,6 +4,7 @@ import { CATEGORY_CATALOG } from "@/components/marketing/category-catalog";
 import { tk } from "@/i18n/config";
 import { getT } from "@/i18n/server";
 import styles from "./business.module.css";
+import { MaskLine } from "./mask-line";
 
 /* Takvimdeki örnek bloklar: [çalışan sütunu, başlangıç satırı, süre (satır), müşteri, hizmet, ton] */
 const BLOCKS: Array<[number, number, number, string, string, "green" | "lime" | "sand" | "violet"]> = [
@@ -97,7 +98,7 @@ export async function BusinessFaq({ id, title, intro, items }: { id: string; tit
     <div className={`${styles.wrap} ${styles.faqLayout}`}>
       <div className={styles.faqIntro} data-reveal="">
         <span className={styles.kicker}>{t("SIK SORULANLAR")}</span>
-        <h2 id={id}>{t(title)}</h2>
+        <h2 id={id}><MaskLine>{t(title)}</MaskLine></h2>
         {intro && <p>{t(intro)}</p>}
       </div>
       <div className={styles.faqList}>

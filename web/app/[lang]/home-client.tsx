@@ -6,6 +6,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ArrowRight, ArrowUpRight, BadgeCheck, ChevronLeft, ChevronRight, Clock3, RefreshCw, Search, ShieldCheck, Sparkles, WifiOff, X } from "lucide-react";
 import { SearchBar } from "@/components/discovery/search-bar";
 import { FeaturedBusinessCard } from "@/components/home/featured-business-card";
+import { CountUp } from "@/components/home/count-up";
+import { MaskLine } from "@/components/home/mask-line";
 import { listDynamicCategories, type DynamicCategory } from "@/features/categories/category-request-repository";
 import { getDiscoveryFacets, getPopularBusinesses, searchBusinesses } from "@/features/discovery/search-repository";
 import type { Business } from "@/types/business";
@@ -175,9 +177,9 @@ export function HomeInteractive({ initialData, intro, art }: { initialData?: Hom
           </div>
 
           {hasStats && stats ? <dl className={styles.stats} aria-label={t("SeninRandevun'da şu anda")}>
-            <div><dt>{t("Yayında işletme")}</dt><dd>{formatCount(stats.totalBusinesses, intlLocale)}</dd></div>
-            <div><dt>{t("Şehir", { ctx: "sayac" })}</dt><dd>{formatCount(stats.cityCount, intlLocale)}</dd></div>
-            <div><dt>{t("Aktif kategori")}</dt><dd>{formatCount(activeCategoryCount, intlLocale)}</dd></div>
+            <div><dt>{t("Yayında işletme")}</dt><dd><CountUp value={stats.totalBusinesses} locale={intlLocale} /></dd></div>
+            <div><dt>{t("Şehir", { ctx: "sayac" })}</dt><dd><CountUp value={stats.cityCount} locale={intlLocale} /></dd></div>
+            <div><dt>{t("Aktif kategori")}</dt><dd><CountUp value={activeCategoryCount} locale={intlLocale} /></dd></div>
           </dl> : <ul className={styles.trustRow} aria-label={t("Neden SeninRandevun")}>
             <li><BadgeCheck size={14} aria-hidden="true" /> {t("Müşteriler için ücretsiz")}</li>
             <li><ShieldCheck size={14} aria-hidden="true" /> {t("Güvenli randevu")}</li>
@@ -192,7 +194,7 @@ export function HomeInteractive({ initialData, intro, art }: { initialData?: Hom
     <section className={styles.section} id="kategoriler" aria-labelledby="home-categories-title">
       <div className={styles.wrap}>
         <div className={styles.sectionHead} data-reveal="">
-          <div><span className={styles.kicker}>{t("KATEGORİLER")}</span><h2 id="home-categories-title">{t("Bugün neye ihtiyacın var?")}</h2><p>{t("Bir kategoriye dokun; o alandaki yayında işletmeleri hemen aşağıda gösterelim.")}</p></div>
+          <div><span className={styles.kicker}>{t("KATEGORİLER")}</span><h2 id="home-categories-title"><MaskLine>{t("Bugün neye ihtiyacın var?")}</MaskLine></h2><p>{t("Bir kategoriye dokun; o alandaki yayında işletmeleri hemen aşağıda gösterelim.")}</p></div>
           <div className={styles.headActions}>
             <div className={styles.arrows}><button type="button" onClick={() => scrollRail(categoryRailRef.current, -1)} aria-label={t("Önceki kategoriler")}><ChevronLeft size={18} /></button><button type="button" onClick={() => scrollRail(categoryRailRef.current, 1)} aria-label={t("Sonraki kategoriler")}><ChevronRight size={18} /></button></div>
             <Link href="/kategoriler" className={styles.textLink}>{t("Tüm kategoriler")} <ArrowRight size={15} /></Link>

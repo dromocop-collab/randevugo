@@ -8,6 +8,7 @@ import { listLastMinuteOpenings, type LastMinuteOpening } from "@/features/avail
 import { useIntlLocale, useT } from "@/i18n/client";
 import type { TFunction } from "@/i18n/config";
 import styles from "./home.module.css";
+import { MaskLine } from "./mask-line";
 
 type LiveState = { lastMinute: boolean; liveQueue: boolean };
 
@@ -58,7 +59,7 @@ export function HomeLiveNow() {
       <div className={styles.livePanel} data-reveal="">
         <div className={styles.liveCopy}>
           <span className={styles.livePill}><i aria-hidden="true" /> {t("CANLI")}</span>
-          <h2 id="home-live-title">{t("Şimdi müsait,")}<br /><em>{t("beklemeden git.")}</em></h2>
+          <h2 id="home-live-title"><MaskLine>{t("Şimdi müsait,")}</MaskLine><MaskLine i={1}><em>{t("beklemeden git.")}</em></MaskLine></h2>
           <p>{openings.length > 0 ? t("İşletmelerin son dakika açılan saatleri. Boşluklar rezerve edilmez; son uygunluk randevu adımında kontrol edilir.") : t("Şu anda müşteri kabul eden işletmeleri gör, sıraya katıl ve sıranı telefonundan takip et.")}</p>
           <div className={styles.liveActions}>
             {live.liveQueue && <Link href="/simdi-musait" className={styles.btnLime}><Zap size={16} aria-hidden="true" /> {t("Açık işletmeler")}</Link>}

@@ -84,7 +84,8 @@ function PlanCard({ plan, cycle, href, label, single, compare }: { plan: Platfor
       </div>
       <p className={styles.planDesc}>{plan.description || (single ? t("İşletmenizin tüm randevu operasyonu için tek paket.") : t("{count} özellik dahil.", { count: includedCount }))}</p>
       <div className={styles.planPrice} aria-live="polite">
-        <b>{formatPrice(price, intlLocale)} {symbol}</b><span>/ {cycle === "yearly" ? t("yıl") : t("ay")}</span>
+        {/* Dönem değişince fiyat kısa bir kayma ile yenilenir (key ile yeniden kurulur); metin aynı. */}
+        <b key={cycle} className={styles.priceSwap}>{formatPrice(price, intlLocale)} {symbol}</b><span>/ {cycle === "yearly" ? t("yıl") : t("ay")}</span>
       </div>
       <p className={styles.planSub}>
         {cycle === "yearly"
