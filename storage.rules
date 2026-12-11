@@ -7,9 +7,10 @@ service firebase.storage {
       return request.auth != null;
     }
 
+    // Yalnız raster biçimler: SVG/HTML betik taşır, herkese açık yolda depolanmış XSS olur.
     function imageUpload() {
       return request.resource != null &&
-        request.resource.contentType.matches('image/.*') &&
+        request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif|heic|heif)') &&
         request.resource.size < 5 * 1024 * 1024;
     }
 

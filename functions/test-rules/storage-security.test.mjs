@@ -59,3 +59,17 @@ test("yorum görseli yalnız raster biçim olabilir (SVG/HTML reddedilir)", asyn
   await assertSucceeds(uploadBytes(ref(st("cust"), `${dir}/c.heic`), png, { contentType: "image/heic" }));
   await assertSucceeds(uploadBytes(ref(st("cust"), `${dir}/d.heif`), png, { contentType: "image/heif" }));
 });
+
+test("vitrin ve kullanıcı klasörüne SVG/HTML yüklenemez; raster ve boyut sınırı korunur", async () => {
+  await assertFails(uploadBytes(ref(st("owner"), `businesses/${BIZ}/public/logo.svg`), png, { contentType: "image/svg+xml" }));
+  await assertFails(uploadBytes(ref(st("manager"), `businesses/${BIZ}/public/staff/s1.svg`), png, { contentType: "image/svg+xml" }));
+  await assertFails(uploadBytes(ref(st("owner"), `businesses/${BIZ}/public/x.html`), png, { contentType: "text/html" }));
+  await assertFails(uploadBytes(ref(st("u1"), `users/u1/avatar.svg`), png, { contentType: "image/svg+xml" }));
+  await assertFails(uploadBytes(ref(st("owner"), `businesses/${BIZ}/private/doc.svg`), png, { contentType: "image/svg+xml" }));
+  await assertSucceeds(uploadBytes(ref(st("owner"), `businesses/${BIZ}/public/cover_1.webp`), png, { contentType: "image/webp" }));
+  await assertSucceeds(uploadBytes(ref(st("manager"), `businesses/${BIZ}/public/staff/s2.gif`), png, { contentType: "image/gif" }));
+  await assertSucceeds(uploadBytes(ref(st("u1"), `users/u1/avatar.jpg`), png, { contentType: "image/jpeg" }));
+  await assertFails(uploadBytes(ref(st("u2"), `users/u1/avatar2.jpg`), png, { contentType: "image/jpeg" }));
+  const big = new Uint8Array(5 * 1024 * 1024 + 1);
+  await assertFails(uploadBytes(ref(st("owner"), `businesses/${BIZ}/public/big.jpg`), big, { contentType: "image/jpeg" }));
+});

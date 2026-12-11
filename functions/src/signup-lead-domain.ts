@@ -93,7 +93,13 @@ export const LEAD_TEMPLATE_DEFINITION: TemplateDefinition = {
   ],
 };
 
-const clean = (value: string) => (value.replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").trim() || "İşletmen").slice(0, 100);
+// Ad, girişsiz formdan gelir ve marka numarasından giden şablona girer: bağlantı/alan adı taşıyan ya da uzun ad
+// oltalama aracı olmasın diye "İşletmen" yazılır.
+const LINKISH = /(https?:|www\.|[\p{L}\p{N}-]+\.[a-z]{2,}\b|[/@])/iu;
+const clean = (value: string) => {
+  const name = value.replace(/[\n\t]+/g, " ").replace(/ {2,}/g, " ").trim();
+  return !name || name.length > 60 || LINKISH.test(name) ? "İşletmen" : name;
+};
 
 export function leadReminderMessage(to: string, businessName: string, language: string) {
   return {

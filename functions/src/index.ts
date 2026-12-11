@@ -1259,13 +1259,17 @@ export const createBusiness = onCall(
   async (request) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "İşletme açmak için giriş yapmalısınız.");
+    const ip = clientIpFrom(request.rawRequest as unknown as { headers: Record<string, unknown>; ip?: string });
+    // Her yeni işletme WhatsApp karşılama/SMS yedeği tetikler (maliyet): hesap ve IP başına günlük tavan.
+    await consumeSecurityLimit(`create-business:uid:day:${uid}`, 5, 24 * 60 * 60_000);
+    await consumeSecurityLimit(`create-business:ip:day:${ip}`, 15, 24 * 60 * 60_000);
     return createBusinessForOwner({
       uid,
       creatorEmail: request.auth?.token.email as string | undefined,
       creatorName: String(request.auth?.token.name ?? ""),
       data: request.data ?? {},
       client: {
-        ip: clientIpFrom(request.rawRequest as unknown as { headers: Record<string, unknown>; ip?: string }),
+        ip,
         userAgent: String(request.rawRequest.headers["user-agent"] ?? ""),
       },
       onboarding: "signup",
@@ -2529,7 +2533,14 @@ export const requestSubscriptionPurchase = onCall(
     const planData = plan.data() ?? {};
     const monthlyPrice = Number(planData.monthlyPrice ?? planData.price ?? 0);
     const yearlyPrice = Number(planData.yearlyPrice ?? (Number.isFinite(monthlyPrice) ? monthlyPrice * 12 : 0));
-    const amount = Math.max(0, (billingCycle === "yearly" ? yearlyPrice : monthlyPrice) || 0);
+    const amount = billingCycle === "yearly" ? yearlyPrice : monthlyPrice;
+    // Okunamayan fiyat ("1.499,00" → NaN) ya da aylığı ücretli paketin 0 girilmiş yıllığı bedava açılmasın (fail-closed).
+    if (!Number.isFinite(monthlyPrice) || !Number.isFinite(yearlyPrice) || !Number.isFinite(amount) || amount < 0) {
+      throw new HttpsError("failed-precondition", "Paket fiyatı okunamadı. Lütfen destek ekibiyle iletişime geçin.");
+    }
+    if (amount === 0 && monthlyPrice > 0) {
+      throw new HttpsError("failed-precondition", "Bu paket seçilen dönemde satılmıyor.");
+    }
     const requestRef = db.doc(`subscriptionPurchaseRequests/${businessId}`);
     const now = FieldValue.serverTimestamp();
     await requestRef.set({
@@ -4388,6 +4399,8 @@ export const submitPublicSupportRequest = onCall(
     }
 
     const ip = request.rawRequest.ip || "unknown";
+    // ip|telefon anahtarı telefon değiştirilerek aşılıyordu: IP başına saatlik tavan (uydurulamayan son XFF girdisi).
+    await consumeSecurityLimit(`support:ip:hour:${clientIpFrom(request.rawRequest as unknown as { headers: Record<string, unknown>; ip?: string })}`, 10, 60 * 60_000);
     const rateKey = createHash("sha256").update(`${ip}|${phone}`).digest("hex").slice(0, 32);
     const rateRef = db.doc(`publicSupportRateLimits/${rateKey}`);
     await db.runTransaction(async (tx) => {
@@ -9755,13 +9768,22 @@ export const verifyPhoneCode = onCall(
         tx.delete(codeDocRef);
         return { kind: "expired" };
       }
-      if (codeData.verified === true) return { kind: "ok" };
+      const expectedHash = String(codeData.codeHash ?? "");
+      if (codeData.verified === true) {
+        // Doğrulanmış belge de kodu bilmeyene "ok" dönmez: aksi halde kurbanın numarası (5 dk içinde) rastgele kodla
+        // saldırganın hesabına (verifiedIdentity) bağlanabiliyordu. Belge silinmez (sahibinin randevusu bozulmasın);
+        // yanlış tahminler ayrı sayaçla 3'te kilitlenir.
+        const verifiedMisses = Number(codeData.verifiedMisses ?? 0);
+        if (verifiedMisses >= 3) return { kind: "locked" };
+        if (expectedHash && expectedHash === otpHash(phone, inputCode)) return { kind: "ok" };
+        tx.update(codeDocRef, { verifiedMisses: verifiedMisses + 1 });
+        return verifiedMisses + 1 >= 3 ? { kind: "locked" } : { kind: "wrong", left: 3 - (verifiedMisses + 1) };
+      }
       const attempts = Number(codeData.attempts ?? 0);
       if (attempts >= 3) {
         tx.delete(codeDocRef);
         return { kind: "locked" };
       }
-      const expectedHash = String(codeData.codeHash ?? "");
       if (!expectedHash || expectedHash !== otpHash(phone, inputCode)) {
         const nextAttempts = attempts + 1;
         if (nextAttempts >= 3) tx.delete(codeDocRef);
@@ -9842,6 +9864,9 @@ export const sendEmailVerificationCode = onCall(
         }
       }
     }
+
+    // 60 sn beklemeye ek günlük tavan: doğrulanmamış hesapla kurban adresine posta yağdırılamasın.
+    await consumeSecurityLimit(`email-verify:day:${email}`, 10, 24 * 60 * 60_000);
 
     const code = String(randomInt(100000, 999999));
 

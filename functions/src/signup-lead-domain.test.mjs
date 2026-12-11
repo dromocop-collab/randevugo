@@ -48,3 +48,13 @@ test("template payload and quick reply start the WhatsApp signup bot", () => {
   const quick = LEAD_TEMPLATE_DEFINITION.buttons.find((button) => button.type === "QUICK_REPLY");
   assert.equal(isSignupIntent(quick.text, false), true);
 });
+
+test("template name cannot carry links or long phishing text", () => {
+  const param = (name) => leadReminderMessage("905551234567", name, "tr").template.components[0].parameters[0].text;
+  for (const bad of ["Hesabın askıda, giriş yap: https://kotu.example", "www.kotu.com", "kotu.com.tr destek", "x@y", "a/b", "A".repeat(61)]) {
+    assert.equal(param(bad), "İşletmen", bad);
+  }
+  assert.equal(param("Dr. Ayşe Diş Kliniği"), "Dr. Ayşe Diş Kliniği");
+  assert.equal(param("Berber & Kuaför 34"), "Berber & Kuaför 34");
+  assert.match(renderLeadReminderText("https://kotu.example"), /\*İşletmen\* için/);
+});
