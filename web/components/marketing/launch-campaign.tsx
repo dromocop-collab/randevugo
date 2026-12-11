@@ -34,7 +34,9 @@ export function LaunchCampaign({ showTicker = false }: { showTicker?: boolean })
   return (
     <>
       {showTicker && (
-        <Link href="/isletmeler/kayit" className="campaign-ticker" aria-label={t("Lansmana özel ilk ay ücretsiz kampanyasını incele")}>
+        <Link href="/isletmeler/kayit" className="campaign-ticker">
+          {/* Kayan şerit görsel tekrar (aria-hidden); bağlantının adı tek seferlik, ekranda gizli metin. */}
+          <span className="campaign-ticker-sr">{t("1 ay hediye: Lansmana özel ilk ay ücretsiz kampanyasını incele")}</span>
           <span className="campaign-ticker-track" aria-hidden="true">
             {[0, 1, 2, 3, 4, 5].map((item) => (
               <span key={item}>

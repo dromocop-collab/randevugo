@@ -109,7 +109,7 @@ export default async function PricingPage() {
             ? <><h2 id="price-scope-title">{t("Paketleri")}<br /><em>{t("yan yana karşılaştırın.")}</em></h2><p>{t("Her pakette hangi modüllerin açık olduğunu görün. Yeni özellikler geldikçe paketlere eklenir.")}</p></>
             : <><h2 id="price-scope-title">{t("Her modül açık,")}<br /><em>{t("her gün kullanılır.")}</em></h2><p>{t("Paketlerde yayınlanan tüm yetkiler. Yeni özellikler geldikçe pakete eklenir.")}</p></>}</div>
         </div>
-        {plans.length > 1 ? <div className={styles.tableWrap} data-reveal="">
+        {plans.length > 1 ? <div className={styles.tableWrap} data-reveal="" tabIndex={0} role="region" aria-labelledby="price-scope-title">
           <table className={styles.table}>
             <thead><tr><th scope="col">{t("Özellik")}</th>{plans.map((item) => <th key={item.id} scope="col">{item.label}</th>)}</tr></thead>
             <tbody>{SUBSCRIPTION_ENTITLEMENTS.filter((item) => included.has(item.key)).map((item) => <tr key={item.key}>
@@ -135,7 +135,7 @@ export default async function PricingPage() {
         <div className={styles.sectionHead} data-reveal="">
           <div><span className={styles.kicker}>{t("FARKI GÖRÜN")}</span><h2 id="price-compare-title">{t("Defter ve telefon yerine")}<br /><em>{t("tek akıllı sistem.")}</em></h2></div>
         </div>
-        <div className={styles.tableWrap} data-reveal="">
+        <div className={styles.tableWrap} data-reveal="" tabIndex={0} role="region" aria-labelledby="price-compare-title">
           <table className={`${styles.table} ${styles.compare}`}>
             <thead><tr><th scope="col"><span className={styles.srOnly}>{t("Konu", { ctx: "karsilastirma" })}</span></th><th scope="col">{t("Klasik yöntem")}</th><th scope="col" className={styles.compareUs}>SeninRandevun</th></tr></thead>
             <tbody>{COMPARISON.map(([topic, before, after]) => <tr key={topic}>

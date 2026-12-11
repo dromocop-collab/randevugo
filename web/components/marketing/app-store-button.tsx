@@ -4,9 +4,9 @@ import { getT } from "@/i18n/server";
 
 export async function AppStoreButton({ compact = false }: { compact?: boolean }) {
   const t = await getT();
-  return <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={`app-store-button ${compact ? "compact" : ""}`} aria-label={t("SeninRandevun uygulamasını App Store'da aç")}>
+  return <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={`app-store-button ${compact ? "compact" : ""}`}>
     <Apple size={compact ? 19 : 26} fill="currentColor" />
-    <span><small>{t("ŞİMDİ İNDİRİN")}</small><b>App Store</b></span>
+    <span><small>{t("ŞİMDİ İNDİRİN")}</small>{" "}<b>App Store</b></span>
     <ArrowUpRight size={compact ? 13 : 16}/>
   </a>;
 }
@@ -16,11 +16,11 @@ export async function PlayStoreButton({ compact = false }: { compact?: boolean }
   const t = await getT();
   const content = <>
     <Play size={compact ? 18 : 24} fill="currentColor" />
-    <span><small>{PLAY_STORE_AVAILABLE ? t("ŞİMDİ İNDİRİN") : t("ÇOK YAKINDA")}</small><b>Google Play</b></span>
+    <span><small>{PLAY_STORE_AVAILABLE ? t("ŞİMDİ İNDİRİN") : t("ÇOK YAKINDA")}</small>{" "}<b>Google Play</b></span>
     {PLAY_STORE_AVAILABLE && <ArrowUpRight size={compact ? 13 : 16}/>}
   </>;
   return PLAY_STORE_AVAILABLE
-    ? <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className={`app-store-button ${compact ? "compact" : ""}`} aria-label={t("SeninRandevun uygulamasını Google Play'de aç")}>{content}</a>
+    ? <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className={`app-store-button ${compact ? "compact" : ""}`}>{content}</a>
     : <span className={`app-store-button ${compact ? "compact" : ""}`} style={{ opacity: 0.72, cursor: "default" }} aria-label={t("SeninRandevun Android uygulaması Google Play'de çok yakında")}>{content}</span>;
 }
 

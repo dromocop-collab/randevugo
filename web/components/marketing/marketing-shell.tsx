@@ -372,9 +372,9 @@ export function MarketingHeader() {
               </section>
 
               <section className={`${styles.promo} ${styles.stagger}`} style={{ "--i": 10 } as CSSProperties}>
-                <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={styles.appBadge} aria-label={t("SeninRandevun uygulamasını App Store'dan indir (yeni sekmede açılır)")}>
+                <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={styles.appBadge} aria-label={t("App Store'dan İndir: SeninRandevun uygulaması (yeni sekmede açılır)")}>
                   <Apple size={24} fill="currentColor" aria-hidden="true" />
-                  <span><small>{t("App Store'dan")}</small><b>{t("İndir")}</b></span>
+                  <span><small>{t("App Store'dan")}</small>{" "}<b>{t("İndir")}</b></span>
                 </a>
                 <PlayBadge />
                 {hasBusiness ? (
@@ -442,9 +442,9 @@ export function MarketingFooter() {
           <div className={styles.footerCtaActions}>
             <Link href="/kesfet" className={styles.footerCtaPrimary}>{t("Mağazaları keşfet")} <ArrowRight size={17} /></Link>
             <Link href="/kategoriler" className={styles.footerCtaGhost}><LayoutGrid size={16} /> {t("Kategoriler")}</Link>
-            <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={styles.appBadge} aria-label={t("SeninRandevun uygulamasını App Store'dan indir (yeni sekmede açılır)")}>
+            <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" className={styles.appBadge} aria-label={t("App Store'dan İndir: SeninRandevun uygulaması (yeni sekmede açılır)")}>
               <Apple size={24} fill="currentColor" aria-hidden="true" />
-              <span><small>{t("App Store'dan")}</small><b>{t("İndir")}</b></span>
+              <span><small>{t("App Store'dan")}</small>{" "}<b>{t("İndir")}</b></span>
             </a>
             <PlayBadge />
           </div>
@@ -488,9 +488,9 @@ export function MarketingFooter() {
         <div className={styles.footerBottom}>
           <span>{t("© {year} SeninRandevun · Tüm hakları saklıdır.", { year: new Date().getFullYear() })}</span>
           <button type="button" className={styles.footerCookie} onClick={() => window.dispatchEvent(new Event("seninrandevun:cookie-preferences"))}>{t("Çerez ayarları")}</button>
-          <a className={styles.footerDromocob} href="https://yankaremedya.com.tr" target="_blank" rel="noopener noreferrer" aria-label={t("Yankare Medya web sitesini ziyaret et")}>
+          <a className={styles.footerDromocob} href="https://yankaremedya.com.tr" target="_blank" rel="noopener noreferrer">
             <svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><rect width="100" height="100" rx="26" fill="#10110f"/><g transform="translate(18.50 21.31) scale(0.03188)"><path fill="#d9ff43" d="M47 33H337V163H177V323H47Z M1929 33V323H1799V163H1639V33Z M47 1767V1477H177V1637H337V1767Z M1799 1477H1929V1767H1799Z"/><path fill="#f7f8ef" d="M207 321H517L876 724L706 888Z M1420 321H1729L932 1090V1740H689V1025Z M1485 811H1783L1308 1254L1785 1740H1471L1004 1255Z"/></g></svg>
-            <span><small>{t("TASARIM & TEKNOLOJİ")}</small><strong>YANKARE MEDYA</strong></span>
+            <span><small>{t("TASARIM & TEKNOLOJİ")}</small>{" "}<strong>YANKARE MEDYA</strong></span>
             <ArrowUpRight size={15} aria-hidden="true" />
           </a>
         </div>
@@ -520,9 +520,9 @@ function PlayBadge() {
   const t = useT();
   const inner = <>
     <Play size={22} fill="currentColor" aria-hidden="true" />
-    <span><small>{PLAY_STORE_AVAILABLE ? t("Google Play'den") : t("Çok yakında")}</small><b>{PLAY_STORE_AVAILABLE ? t("İndir") : "Google Play"}</b></span>
+    <span><small>{PLAY_STORE_AVAILABLE ? t("Google Play'den") : t("Çok yakında")}</small>{" "}<b>{PLAY_STORE_AVAILABLE ? t("İndir") : "Google Play"}</b></span>
   </>;
   return PLAY_STORE_AVAILABLE
-    ? <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className={styles.appBadge} aria-label={t("SeninRandevun uygulamasını Google Play'den indir (yeni sekmede açılır)")}>{inner}</a>
+    ? <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className={styles.appBadge} aria-label={t("Google Play'den İndir: SeninRandevun uygulaması (yeni sekmede açılır)")}>{inner}</a>
     : <span className={styles.appBadge} style={{ opacity: 0.7, cursor: "default" }} aria-label={t("Android uygulaması Google Play'de çok yakında")}>{inner}</span>;
 }
