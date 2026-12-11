@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "@/i18n/link";
 import { useRouter } from "@/i18n/navigation";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
+import { preload } from "react-dom";
 import { BadgeCheck, Check, ChevronDown, ChevronRight, Clock3, Heart, History, LoaderCircle, LocateFixed, MapPin, RefreshCw, Scale, Search, SlidersHorizontal, Sparkles, Star, TrendingUp, X, Zap } from "lucide-react";
 import { getDiscoveryFacets, searchBusinesses, type BusinessSearchResult, type DiscoveryFacets } from "@/features/discovery/search-repository";
 import { listDynamicCategories, type DynamicCategory } from "@/features/categories/category-request-repository";
@@ -16,6 +17,7 @@ import { categoryImageFor } from "@/components/marketing/category-catalog";
 import { tk } from "@/i18n/config";
 import { useIntlLocale, useT } from "@/i18n/client";
 import { SuggestBusinessForm } from "@/features/discovery/suggest-business-form";
+import { DISCOVER_FILTER_ATTR, hasDiscoverFilterParams } from "./filter-params";
 import styles from "./discover.module.css";
 
 interface DiscoveryCategory {
@@ -101,7 +103,9 @@ function cx(...names: (string | false | null | undefined)[]) {
   return names.filter(Boolean).join(" ");
 }
 
-export function DiscoverInteractive() {
+const noopSubscribe = () => () => {};
+
+export function DiscoverInteractive({ initialResults = [] }: { initialResults?: BusinessSearchResult[] }) {
   const t = useT();
   const { user } = useAuth();
   const router = useRouter();
@@ -112,6 +116,12 @@ export function DiscoverInteractive() {
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [facets, setFacets] = useState<DiscoveryFacets>(EMPTY_FACETS);
   const [hasLoaded, setHasLoaded] = useState(false);
+  // Sunucudan gelen ilk sonuçlar yalnız filtresiz açılışta ve istemcinin ilk sorgusu bitene kadar gösterilir.
+  // Hidrasyonda sunucu değeri (false) kullanılır; filtreli adreste hemen ardından iskelete geçilir.
+  const urlHasFilters = useSyncExternalStore(noopSubscribe, () => hasDiscoverFilterParams(window.location.search), () => false);
+  const showInitial = !hasLoaded && !urlHasFilters && initialResults.length > 0;
+  // Sunucu HTML'inde yalnız ilk kartın kapağı iner; diğer kapak/logolar hidrasyondan sonra (bant genişliği LCP'ye kalsın).
+  const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
   const [keyword, setKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
@@ -332,8 +342,14 @@ export function DiscoverInteractive() {
     setCompareIds((current) => current.includes(id) ? current.filter((item) => item !== id) : current.length < 3 ? [...current, id] : current);
   }
 
+  // İlk sorgu bitince sunucu işareti kalkar (filtreli açılışta sunucu kartlarını gizleyen CSS).
+  useEffect(() => {
+    if (hasLoaded) document.documentElement.removeAttribute(DISCOVER_FILTER_ATTR);
+  }, [hasLoaded]);
+
   const visibleResults = useMemo(() => {
-    const rows = verifiedOnly ? results.filter((business) => business.isVerified) : [...results];
+    const source = showInitial ? initialResults : results;
+    const rows = verifiedOnly ? source.filter((business) => business.isVerified) : [...source];
     const score = (business: Business) => (business.rating ?? 0) * 18 + Math.log10((business.reviewCount ?? 0) + 1) * 8 + (business.isVerified ? 6 : 0) + (business.coverUrl ? 2 : 0);
     if (sort === "recommended" || (sort === "distance" && !near)) rows.sort((a, b) => score(b) - score(a));
     if (sort === "distance" && near) {
@@ -345,7 +361,7 @@ export function DiscoverInteractive() {
     if (sort === "reviews") rows.sort((a, b) => (b.reviewCount ?? 0) - (a.reviewCount ?? 0));
     if (sort === "name") rows.sort((a, b) => a.name.localeCompare(b.name, "tr"));
     return rows;
-  }, [results, sort, verifiedOnly, near]);
+  }, [results, sort, verifiedOnly, near, showInitial, initialResults]);
 
   const availableCategories = useMemo(
     () => categories.filter((item) => item.value === "" || (facets.categoryCounts[item.value] ?? 0) > 0 || item.value === category),
@@ -354,7 +370,7 @@ export function DiscoverInteractive() {
   const categoryLabel = (value: string) => t(categories.find((item) => item.value === value)?.label ?? value);
   const sheetFilterCount = Number(Boolean(city)) + Number(verifiedOnly) + Number(sort !== "recommended");
   const anyFilter = Boolean(debouncedKeyword || category || city || verifiedOnly || sort !== "recommended");
-  const initialLoading = loading && !hasLoaded;
+  const initialLoading = loading && !hasLoaded && !showInitial;
   const refreshing = loading && hasLoaded;
   const compared = useMemo(() => compareIds.map((id) => results.find((item) => item.id === id)).filter((item): item is Business => Boolean(item)), [compareIds, results]);
   const showSuggest = searchFocused && keyword.trim().length === 0 && (recent.length > 0 || POPULAR_SEARCHES.length > 0);
@@ -486,12 +502,16 @@ export function DiscoverInteractive() {
           </div>
         </div>
       ) : (
-        <div className={cx(styles.grid, refreshing && styles.refreshing)}>
+        <>
+        {showInitial && <div className={cx(styles.grid, styles.initialSkeleton)} aria-hidden="true">{Array.from({ length: 6 }).map((_, index) => <div key={index} className={styles.skeleton}><i /><i /><i /><i /></div>)}</div>}
+        <div className={cx(styles.grid, refreshing && styles.refreshing, showInitial && styles.initialCards)}>
           {visibleResults.map((business, index) => (
             <BusinessResultCard
               key={business.id}
               business={business}
               index={index}
+              priority={index === 0}
+              deferImages={!isClient}
               categoryLabel={categoryLabel(business.category)}
               distance={near && business.geo ? { km: distanceKm(near, business.geo), approximate: business.geo.precision === "district" || business.geo.precision === "city" } : null}
               favorite={favoriteIds.has(business.id)}
@@ -502,6 +522,7 @@ export function DiscoverInteractive() {
             />
           ))}
         </div>
+        </>
       )}
 
       {!initialLoading && !loadError && results.length >= resultLimit && resultLimit < 100 && (
@@ -526,9 +547,16 @@ export function DiscoverInteractive() {
   );
 }
 
-function BusinessResultCard({ business, index, categoryLabel, distance, favorite, compared, compareFull, onFavorite, onCompare }: {
+// Izgara: telefonda tek sütun (px-4), 640+ iki, 1024+ üç, 1280+ dört sütun (max-w-7xl, lg:px-8).
+const COVER_SIZES = "(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(50vw - 25px), (max-width: 1279px) calc(33vw - 33px), 290px";
+
+function BusinessResultCard({ business, index, priority, deferImages, categoryLabel, distance, favorite, compared, compareFull, onFavorite, onCompare }: {
   business: BusinessSearchResult;
   index: number;
+  /** İlk kart: telefonda LCP görseli. Telefon için <link rel=preload> + yüksek öncelik. */
+  priority: boolean;
+  /** Sunucu/hidrasyon çizimi: ilk kartın kapağı dışındaki görseller sonra yüklenir. */
+  deferImages: boolean;
   categoryLabel: string;
   distance: { km: number; approximate: boolean } | null;
   favorite: boolean;
@@ -542,12 +570,18 @@ function BusinessResultCard({ business, index, categoryLabel, distance, favorite
   const rating = business.rating ?? 0;
   const reviews = business.reviewCount ?? 0;
   const location = [business.district, business.city].filter(Boolean).join(", ");
+  const showCover = Boolean(business.coverUrl) && (priority || !deferImages);
+  if (priority && business.coverUrl) {
+    // Telefonda (tek sütun) ilk kart LCP öğesi: görsel HTML'in başında istenir. Masaüstünde LCP Rovi görseli; ona dokunmaz.
+    const { props } = getImageProps({ src: business.coverUrl, alt: "", fill: true, sizes: COVER_SIZES });
+    preload(props.src, { as: "image", fetchPriority: "high", imageSrcSet: props.srcSet, imageSizes: props.sizes, media: "(max-width: 639px)" });
+  }
   return (
-    <article className={styles.card} style={{ "--i": Math.min(index, 10) } as CSSProperties}>
+    <article className={cx(styles.card, priority && styles.cardPriority)} style={{ "--i": Math.min(index, 10) } as CSSProperties}>
       <Link href={`/isletme/${business.slug}`} className={styles.cardLink} aria-label={t("{name} mağazasını aç", { name: business.name })} />
       <div className={styles.cover}>
         {business.coverUrl
-          ? <Image src={business.coverUrl} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" />
+          ? showCover && <Image src={business.coverUrl} alt="" fill sizes={COVER_SIZES} fetchPriority={priority ? "high" : undefined} />
           : <span className={styles.coverFallback}>{business.name.charAt(0)}</span>}
         <div className={styles.badges}>
           <span className={styles.badge}>{categoryLabel}</span>
@@ -560,7 +594,7 @@ function BusinessResultCard({ business, index, categoryLabel, distance, favorite
         </div>
       </div>
       <div className={styles.body}>
-        <span className={styles.logo}>{business.logoUrl ? <Image src={business.logoUrl} alt="" fill sizes="52px" /> : business.name.charAt(0)}</span>
+        <span className={styles.logo}>{business.logoUrl ? (!deferImages && <Image src={business.logoUrl} alt="" fill sizes="52px" />) : business.name.charAt(0)}</span>
         <div style={{ minWidth: 0 }}>
           <h3 className={styles.name}>{business.name}</h3>
           {(location || distance) && <p className={styles.meta}><MapPin size={13} />{distance ? <b className={styles.distance} title={distance.approximate ? t("Yaklaşık (ilçe/il merkezine göre)") : undefined}>{distance.approximate ? "~" : ""}{distanceText(distance.km, intlLocale)}</b> : null} {location}</p>}
