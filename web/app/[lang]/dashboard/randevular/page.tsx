@@ -425,7 +425,7 @@ export default function AppointmentsPage() {
               {canViewCustomerContact && sel.customerPhone && <Button variant="soft" icon={Phone} href={`tel:${sel.customerPhone}`}>{t("Ara")}</Button>}
               {canManageStatus && access?.role !== "staff" && selOpen && <Button variant="soft" icon={CalendarClock} onClick={() => openReschedule(sel)}>{t("Saati değiştir")}</Button>}
               {canManageStatus && selOpen && <Button variant="soft" icon={Plus} onClick={() => openServiceEditor(sel)}>{t("Hizmet ekle / düzenle")}</Button>}
-              {canManageStatus && !["cancelled", "no_show"].includes(sel.status) && sel.paymentStatus !== "paid" && <Button variant="soft" icon={ReceiptText} href={`/dashboard/operasyon?appointment=${encodeURIComponent(sel.id)}`}>{t("Adisyon aç")}</Button>}
+              {canManageStatus && !["cancelled", "no_show"].includes(sel.status) && sel.paymentStatus !== "paid" && !sel.checkoutReceiptId && <Button variant="soft" icon={ReceiptText} href={`/dashboard/operasyon?appointment=${encodeURIComponent(sel.id)}`}>{t("Adisyon aç")}</Button>}
               {canManageStatus && selOpen && selPast && <Button variant="secondary" icon={UserX} loading={selBusy} onClick={() => void handleStatusChange(sel, "no_show")}>{t("Gelmedi")}</Button>}
               {canManageStatus && selOpen && <Button variant="dangerSoft" icon={CircleX} disabled={selBusy} onClick={() => setConfirmCancel(sel)}>{t("İptal et")}</Button>}
             </div>

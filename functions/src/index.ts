@@ -4606,6 +4606,12 @@ async function rescheduleAppointmentCore(input: {
   if (!["pending", "confirmed"].includes(String(appointment.status))) {
     throw new HttpsError("failed-precondition", "Yalnızca aktif randevular yeniden planlanabilir.");
   }
+  // Hizmetsiz randevu ("İşlem seçmeden devam et", rezerve saat) ya da hizmeti silinmiş randevu:
+  // yönetici taşıyabilir; çalışma planı yerine yalnız kapasite/çakışma denetlenir.
+  const hasService = typeof appointment.serviceId === "string" && appointment.serviceId.trim() !== "";
+  if (!customer && !hasService) {
+    return rescheduleWithoutService({ businessId, appointmentId, appointmentRef, appointment, startAtMillis, requestedStaffId, actorUid: actor.uid });
+  }
   const serviceId = requireString(appointment.serviceId, "serviceId");
   const currentStaffId = typeof appointment.staffId === "string" && appointment.staffId ? appointment.staffId : null;
   // Çalışan seçilmezse mevcut atama korunur; çalışansız işletmelerde boş kalır.
@@ -4721,6 +4727,76 @@ async function rescheduleAppointmentCore(input: {
       createdAt: FieldValue.serverTimestamp(),
     });
     return { startAtMillis, staffId, rescheduleCount };
+  });
+}
+
+async function rescheduleWithoutService(input: {
+  businessId: string;
+  appointmentId: string;
+  appointmentRef: FirebaseFirestore.DocumentReference;
+  appointment: FirebaseFirestore.DocumentData;
+  startAtMillis: number;
+  requestedStaffId: string | null;
+  actorUid: string;
+}) {
+  const { businessId, appointmentId, appointmentRef, appointment, startAtMillis, requestedStaffId, actorUid } = input;
+  const businessSnap = await db.doc(`businesses/${businessId}`).get();
+  const business = businessSnap.data() ?? {};
+  const staffId = requestedStaffId ?? (typeof appointment.staffId === "string" && appointment.staffId ? appointment.staffId : null);
+  const staffSnap = staffId ? await db.doc(`businesses/${businessId}/staff/${staffId}`).get() : null;
+  if (staffId && (!staffSnap?.exists || staffSnap.data()?.isActive === false)) {
+    throw new HttpsError("failed-precondition", "Seçilen çalışan aktif değil.");
+  }
+  const staff = staffSnap?.data() ?? null;
+  const previousDuration = appointment.startAt instanceof Timestamp && appointment.endAt instanceof Timestamp
+    ? Math.round((appointment.endAt.toMillis() - appointment.startAt.toMillis()) / 60_000) : 0;
+  const durationMinutes = normalizedBookingDuration(appointment.serviceDurationMinutes ?? (previousDuration || 30));
+  const startAt = Timestamp.fromMillis(startAtMillis);
+  const endAt = Timestamp.fromMillis(startAtMillis + durationMinutes * 60_000);
+  const timeZone = typeof business.timeZone === "string" ? business.timeZone : "Europe/Istanbul";
+  const selectedLocal = localParts(startAt.toDate(), timeZone);
+  const dayStart = zonedTimeToMillis(selectedLocal.dateKey, 0, timeZone);
+  const dayEnd = zonedTimeToMillis(addDaysToDateKey(selectedLocal.dateKey, 1), 0, timeZone);
+  const conflicts = db.collection(`businesses/${businessId}/appointments`)
+    .where("startAt", ">=", Timestamp.fromMillis(dayStart - OVERLAP_LOOKBACK_MS))
+    .where("startAt", "<", Timestamp.fromMillis(dayEnd));
+  const bookingLockRef = db.doc(`businesses/${businessId}/bookingDayLocks/${selectedLocal.dateKey}`);
+  return db.runTransaction(async (tx) => {
+    const [bookingLock, currentAppointment] = await Promise.all([tx.get(bookingLockRef), tx.get(appointmentRef)]);
+    const current = currentAppointment.data();
+    if (!currentAppointment.exists || !current || !["pending", "confirmed"].includes(String(current.status))) {
+      throw new HttpsError("failed-precondition", "Randevu artık yeniden planlanamaz.");
+    }
+    const conflictSnapshot = await tx.get(conflicts);
+    const bufferBefore = Math.max(0, numberOr(business.bufferBeforeMinutes, 0));
+    const bufferAfter = Math.max(0, numberOr(business.bufferAfterMinutes, numberOr(business.appointmentBufferMinutes, 0)));
+    if (capacityFull(startAt.toMillis() - bufferBefore * 60_000, endAt.toMillis() + bufferAfter * 60_000,
+      activeWindows(conflictSnapshot.docs, staffId, appointmentId), slotCapacity(staff, business))) {
+      throw new HttpsError("already-exists", "Seçilen saat artık müsait değil.");
+    }
+    tx.set(bookingLockRef, { revision: Number(bookingLock.data()?.revision ?? 0) + 1,
+      updatedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(dayEnd + 7 * 86_400_000) }, { merge: true });
+    tx.update(appointmentRef, {
+      ...(staffId ? { staffId, staffName: String(staff?.fullName ?? current.staffName ?? "") } : {}),
+      startAt,
+      endAt,
+      serviceDurationMinutes: durationMinutes,
+      lastRescheduledBy: "business",
+      lastRescheduledAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    tx.set(db.collection(`businesses/${businessId}/auditLogs`).doc(), {
+      action: "appointment.rescheduled",
+      entityId: appointmentId,
+      actorUid,
+      actorType: "business",
+      previousStartAt: current.startAt ?? null,
+      previousStaffId: current.staffId ?? null,
+      startAt,
+      staffId,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    return { startAtMillis, staffId, rescheduleCount: Math.max(0, Math.floor(numberOr(current.rescheduleCount, 0))) };
   });
 }
 
