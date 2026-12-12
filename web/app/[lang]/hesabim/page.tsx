@@ -31,6 +31,27 @@ import { RoviMascot } from "@/components/brand/rovi-mascot";
 import { LinkedSignInMethods } from "@/features/auth/linked-sign-in-methods";
 import { addToDeviceCalendar, googleCalendarUrl, type CalendarEventInput } from "@/lib/calendar/appointment-calendar";
 import s from "./account.module.css";
+
+/** Randevu saatleri işletmelerin saat diliminde (hepsi Türkiye) gösterilir; telefon yurt dışı saatindeyse kayma olmasın. */
+const APP_TZ="Europe/Istanbul";
+
+/**
+ * Ana hizmetin fiyatı. Randevuda servicePrice ek hizmetler DAHİL toplamdır (updateAppointmentServices);
+ * ekranda ek hizmetler ayrıca eklendiği için burada ana hizmet payı döner.
+ */
+/** Grup randevusunun sahibi: saati müşteri tarafından değiştirilemez (sunucu da reddeder). */
+function isGroupPrimary(data:Record<string,unknown>):boolean{
+  const party=data.party as {role?:unknown;companionIds?:unknown}|undefined;
+  return party?.role==="primary"&&Array.isArray(party.companionIds)&&party.companionIds.length>0;
+}
+function appointmentPrimaryPrice(data:Record<string,unknown>):number|undefined{
+  const primary=Number(data.primaryServicePrice);
+  if(data.primaryServicePrice!=null&&Number.isFinite(primary))return primary;
+  const total=Number(data.servicePrice??data.price??data.totalPrice);
+  if(data.servicePrice==null&&data.price==null&&data.totalPrice==null||!Number.isFinite(total))return undefined;
+  const extras=Array.isArray(data.additionalServices)?data.additionalServices.reduce((sum:number,row:unknown)=>sum+(Number((row as {price?:unknown})?.price)||0),0):0;
+  return Math.max(0,total-extras);
+}
 import { useIntlLocale, useT } from "@/i18n/client";
 import { tk, type TFunction } from "@/i18n/config";
 import { browserLocale } from "@/i18n/browser";
@@ -72,7 +93,7 @@ async function hydrateAppointments(items: QueryDocumentSnapshot<DocumentData>[])
       const row=service as Record<string,unknown>;
       return [{serviceId:String(row.serviceId??""),name:String(row.name??"Ek hizmet") /* i18n-ignore veri yedeği */,price:Number(row.price??0),durationMinutes:Number(row.durationMinutes??0)}];
     }):undefined;
-    return {id:item.id,businessId,businessName:String(business.name??"İşletme") /* i18n-ignore veri yedeği */,businessSlug:String(business.slug??""),businessLogo:typeof business.logoUrl==="string"?business.logoUrl:undefined,businessCity:[business.district,business.city].filter(Boolean).join(", "),businessAddress:typeof business.address==="string"?business.address.trim():undefined,businessPhone:String(business.phone??""),serviceId:String(data.serviceId??""),staffId:String(data.staffId??""),serviceVariantId:typeof data.serviceVariantId==="string"?data.serviceVariantId:undefined,serviceName:localizedAppointmentServiceName({serviceName:String(data.serviceName??"Hizmet") /* i18n-ignore veri yedeği */,serviceNameTranslations:data.serviceNameTranslations},browserLocale()),staffName:String(data.staffName??tk("Farketmez")),startAt:data.startAt?.toDate?.()?data.startAt.toDate().toISOString():String(data.startAt??""),endAt:data.endAt?.toDate?.()?data.endAt.toDate().toISOString():String(data.endAt??""),status:String(data.status??"pending"),publicToken:data.publicToken?String(data.publicToken):undefined,price:Number.isFinite(Number(data.price??data.totalPrice))?Number(data.price??data.totalPrice):undefined,rescheduleCount:Number(data.rescheduleCount??0)||0,allowReschedule:business.allowReschedule!==false,maximumBookingDaysAhead:Math.max(1,Number(business.maximumBookingDaysAhead??30)||30),timeZone:typeof business.timeZone==="string"?business.timeZone:"Europe/Istanbul",additionalServices} satisfies CustomerAppointment;
+    return {id:item.id,businessId,businessName:String(business.name??"İşletme") /* i18n-ignore veri yedeği */,businessSlug:String(business.slug??""),businessLogo:typeof business.logoUrl==="string"?business.logoUrl:undefined,businessCity:[business.district,business.city].filter(Boolean).join(", "),businessAddress:typeof business.address==="string"?business.address.trim():undefined,businessPhone:String(business.phone??""),serviceId:String(data.serviceId??""),staffId:String(data.staffId??""),serviceVariantId:typeof data.serviceVariantId==="string"?data.serviceVariantId:undefined,serviceName:localizedAppointmentServiceName({serviceName:String(data.serviceName??"Hizmet") /* i18n-ignore veri yedeği */,serviceNameTranslations:data.serviceNameTranslations},browserLocale()),staffName:String(data.staffName??tk("Farketmez")),startAt:data.startAt?.toDate?.()?data.startAt.toDate().toISOString():String(data.startAt??""),endAt:data.endAt?.toDate?.()?data.endAt.toDate().toISOString():String(data.endAt??""),status:String(data.status??"pending"),publicToken:data.publicToken?String(data.publicToken):undefined,price:appointmentPrimaryPrice(data),rescheduleCount:Number(data.rescheduleCount??0)||0,allowReschedule:business.allowReschedule!==false&&!isGroupPrimary(data),maximumBookingDaysAhead:Math.max(1,Number(business.maximumBookingDaysAhead??30)||30),timeZone:typeof business.timeZone==="string"?business.timeZone:"Europe/Istanbul",additionalServices} satisfies CustomerAppointment;
   });
 }
 
@@ -630,7 +651,7 @@ function Ring({percent,label}:{percent:number;label:string}) {
 function DateTile({value,active}:{value:string;active?:boolean}) {
   const locale=useIntlLocale();
   const date=new Date(value); const valid=!Number.isNaN(date.getTime());
-  return <span className={`${s.dateTile} ${active?s.dateTileActive:""}`} aria-hidden="true"><b>{valid?date.toLocaleDateString(locale,{day:"2-digit"}):"–"}</b><small>{valid?date.toLocaleDateString(locale,{month:"short"}).toLocaleUpperCase(locale):""}</small></span>;
+  return <span className={`${s.dateTile} ${active?s.dateTileActive:""}`} aria-hidden="true"><b>{valid?date.toLocaleDateString(locale,{day:"2-digit",timeZone:APP_TZ}):"–"}</b><small>{valid?date.toLocaleDateString(locale,{month:"short",timeZone:APP_TZ}).toLocaleUpperCase(locale):""}</small></span>;
 }
 
 type RowHandlers = {onCancel:()=>void;onReschedule:()=>void;onReview:()=>void;onCalendar:()=>void};
@@ -716,13 +737,13 @@ function initialsOf(value:string){
   return ((parts[0]?.charAt(0)??"S")+(parts.length>1?parts[parts.length-1].charAt(0):"")).toLocaleUpperCase("tr-TR");
 }
 function greetingOf(now:number,t:TFunction){const hour=new Date(now).getHours();return hour<5?t("İyi geceler"):hour<12?t("Günaydın"):hour<18?t("İyi günler"):hour<23?t("İyi akşamlar"):t("İyi geceler")}
-function timeOf(value:string,locale:string){const date=new Date(value);return Number.isNaN(date.getTime())?"--:--":date.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"})}
+function timeOf(value:string,locale:string){const date=new Date(value);return Number.isNaN(date.getTime())?"--:--":date.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit",timeZone:APP_TZ})}
 function dayLabel(value:string,now:number,t:TFunction,locale:string){
   const date=new Date(value); if(Number.isNaN(date.getTime()))return t("Tarih yok");
   const startOf=(d:Date)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
   const days=Math.round((startOf(date)-startOf(new Date(now)))/86_400_000);
   if(days===0)return t("Bugün"); if(days===1)return t("Yarın");
-  return date.toLocaleDateString(locale,{weekday:"long"}).replace(/^./,char=>char.toLocaleUpperCase(locale));
+  return date.toLocaleDateString(locale,{weekday:"long",timeZone:APP_TZ}).replace(/^./,char=>char.toLocaleUpperCase(locale));
 }
 function countdownOf(value:string,now:number,t:TFunction){
   const ms=new Date(value).getTime()-now; if(!Number.isFinite(ms))return "";
@@ -737,8 +758,8 @@ function shortCountdown(value:string,now:number,t:TFunction){
   const minutes=Math.floor(ms/60_000); const days=Math.floor(minutes/1440); const hours=Math.floor(minutes/60);
   return days>0?t("{count} gün",{count:days}):hours>0?t("{hours} sa",{hours}):t("{minutes} dk",{minutes:Math.max(1,minutes)});
 }
-function formatDate(value:string,t:TFunction,locale:string){const date=new Date(value);return Number.isNaN(date.getTime())?t("Tarih bilgisi yok"):date.toLocaleDateString(locale,{day:"2-digit",month:"long",year:"numeric"})+" · "+date.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit"})}
+function formatDate(value:string,t:TFunction,locale:string){const date=new Date(value);return Number.isNaN(date.getTime())?t("Tarih bilgisi yok"):date.toLocaleDateString(locale,{day:"2-digit",month:"long",year:"numeric",timeZone:APP_TZ})+" · "+date.toLocaleTimeString(locale,{hour:"2-digit",minute:"2-digit",timeZone:APP_TZ})}
 function formatLastSignIn(value:string|null|undefined,t:TFunction,locale:string){if(!value)return t("Bilgi yok");const date=new Date(value);return Number.isNaN(date.getTime())?t("Bilgi yok"):date.toLocaleString(locale,{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})}
 function formatMoney(value:number,locale:string){return new Intl.NumberFormat(locale,{style:"currency",currency:"TRY",maximumFractionDigits:0}).format(value)}
-function formatShortDate(value:string,t:TFunction,locale:string){const date=new Date(value);return Number.isNaN(date.getTime())?t("Tarih bilgisi yok"):date.toLocaleDateString(locale,{day:"2-digit",month:"short",year:"numeric"})}
+function formatShortDate(value:string,t:TFunction,locale:string){const date=new Date(value);return Number.isNaN(date.getTime())?t("Tarih bilgisi yok"):date.toLocaleDateString(locale,{day:"2-digit",month:"short",year:"numeric",timeZone:APP_TZ})}
 function packageStatusLabel(value:string,t:TFunction){return value==="active"?t("Aktif"):value==="used"?t("Tamamlandı"):value==="expired"?t("Süresi doldu"):value==="cancelled"?t("İptal"):t("Beklemede")}

@@ -154,7 +154,8 @@ export default function CalendarPage() {
     const { item, target } = pendingMove;
     setMoving(true);
     try {
-      await rescheduleAppointment(businessId, item.id, { startAt: target.startAt, endAt: target.endAt, staffId: target.staffId ?? item.staffId ?? "" });
+      const moved = await rescheduleAppointment(businessId, item.id, { startAt: target.startAt, endAt: target.endAt, staffId: target.staffId ?? item.staffId ?? "" });
+      if (moved.companionsFailed > 0) toast.warning(t("Grup randevusundaki {count} kişinin randevusu yeni saate taşınamadı (uzmanı dolu). Lütfen ayrıca kontrol edin.", { count: moved.companionsFailed }));
       toast.success(t("Randevu yeni saate taşındı; müşteriye bildirim gönderilir."));
       setPendingMove(null);
       await refreshAppointments();

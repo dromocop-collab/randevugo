@@ -835,7 +835,15 @@ export function BookingWizard(props: Props) {
       const fieldMessage = String(failure?.message ?? "");
       const customFieldError = String(failure?.code ?? "").endsWith("invalid-argument")
         && customFieldsForService.some((field) => fieldMessage.includes(`"${field.label}"`));
-      if (customFieldError) {
+      const verificationExpired = fieldMessage.includes("Telefon doğrulaması eksik veya süresi dolmuş"); // i18n-ignore — sunucu mesajı eşleşmesi
+      if (verificationExpired) {
+        // Doğrulama 15 dakikada düşer: müşteri bilgiler adımına döner, "Devam" yeni kod gönderir.
+        setPhoneVerified(false);
+        setCodeSent(false);
+        setCodeSentPhone("");
+        toast.error(t("Telefon doğrulamanızın süresi doldu. Devam'a basınca yeni kod gönderilecek."));
+        jumpTo("info");
+      } else if (customFieldError) {
         // İşletme alanları bu arada değiştiyse müşteri bilgiler adımına döner ve sunucunun mesajını görür.
         toast.error(t(fieldMessage));
         jumpTo("info");
@@ -850,7 +858,7 @@ export function BookingWizard(props: Props) {
   // Minimum/maximum date for date picker (stable per mount)
   const [minDate, maxDate] = useMemo(() => {
     const min = istanbulDateKey();
-    const max = addDaysToIso(min, props.maximumBookingDaysAhead);
+    const max = addDaysToIso(min, Math.max(1, Math.floor(Number(props.maximumBookingDaysAhead)) || 30));
     return [min, max] as const;
   }, [props.maximumBookingDaysAhead]);
 

@@ -142,8 +142,10 @@ export default function AppointmentDetailPage() {
   if(error||!appointment)return <div className={styles.page}><div className={styles.stateWrap}><ErrorState title={t("Randevuya ulaşılamadı")} description={error?t(error):t("Randevu kaydı bulunamadı.")}/><Link href={back.href} className={styles.back}><ArrowLeft size={15}/> {back.label}</Link></div></div>;
 
   const start=new Date(appointment.startAt); const end=new Date(appointment.endAt); const status=statusMap[appointment.status]??statusMap.pending;
-  const date=start.toLocaleDateString(intlLocale,{weekday:"long",day:"2-digit",month:"long",year:"numeric"});
-  const time=`${start.toLocaleTimeString(intlLocale,{hour:"2-digit",minute:"2-digit"})}${Number.isNaN(end.getTime())?"":` — ${end.toLocaleTimeString(intlLocale,{hour:"2-digit",minute:"2-digit"})}`}`;
+  // Saat her zaman işletmenin saat diliminde gösterilir (yurt dışındaki telefonda kayma olmasın).
+  const zone=policy?.timeZone||"Europe/Istanbul";
+  const date=start.toLocaleDateString(intlLocale,{weekday:"long",day:"2-digit",month:"long",year:"numeric",timeZone:zone});
+  const time=`${start.toLocaleTimeString(intlLocale,{hour:"2-digit",minute:"2-digit",timeZone:zone})}${Number.isNaN(end.getTime())?"":` — ${end.toLocaleTimeString(intlLocale,{hour:"2-digit",minute:"2-digit",timeZone:zone})}`}`;
   const additional=appointment.additionalServices??[];
   const customFieldRows=parseCustomFieldValues(appointment.customFields);
   const primaryName=localizedAppointmentServiceName(appointment,locale);

@@ -1011,7 +1011,9 @@ export const finalizeAppointmentCheckout = onCall(
         const customerRef = db.doc(`businesses/${businessId}/customers/${customerDocumentId(customerPhone)}`);
         tx.set(customerRef, {
           fullName: String(appointment.customerName ?? "Müşteri"), phone: customerPhone,
-          completedAppointments: FieldValue.increment(1), totalSpent: FieldValue.increment(paidAmount),
+          // "Tamamlandı" düğmesiyle zaten tamamlanmışsa sayaç tetikleyicide arttı; ikinci kez sayma.
+          ...(String(appointment.status) !== "completed" ? { completedAppointments: FieldValue.increment(1) } : {}),
+          totalSpent: FieldValue.increment(paidAmount),
           lastVisitAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
       }
@@ -1863,6 +1865,10 @@ async function isletmeOnayKarari(businessId: string, decision: string, note: unk
   const businessRef = db.doc(`businesses/${businessId}`);
   const business = await businessRef.get();
   if (!business.exists) throw new HttpsError("not-found", "İşletme bulunamadı.");
+  // Askıdaki işletmede durum askı kaldırılınca statusBeforeSuspension'dan döner; karar onu bozmasın.
+  if (business.data()?.isSuspended === true) {
+    throw new HttpsError("failed-precondition", "İşletme askıda. Önce askıyı kaldırın, sonra onay kararını verin.");
+  }
   const approved = decision === "approved";
   const batch = db.batch();
   batch.update(businessRef, {
@@ -2486,7 +2492,7 @@ export const updateBusinessSubscription = onCall(
       ? String(business.data()?.organizationId)
       : "";
     const affected = organizationId
-      ? (await db.collection("businesses").where("organizationId", "==", organizationId).limit(20).get()).docs
+      ? (await db.collection("businesses").where("organizationId", "==", organizationId).limit(50).get()).docs
       : [business];
     const patch = adminSubscriptionPatch(mode, Number.isFinite(rawEnd) ? rawEnd : undefined);
     const batch = db.batch();
@@ -4493,7 +4499,9 @@ function customerChangePolicy(
   else if (!allowReschedule) rescheduleBlockedReason = "İşletme online saat değişikliği kabul etmiyor. Lütfen işletmeyle iletişime geçin.";
   else if (past) rescheduleBlockedReason = "Geçmiş randevunun saati değiştirilemez.";
   else if (insideWindow) rescheduleBlockedReason = `Randevuya ${deadlineMinutes} dakikadan az kaldığı için online saat değişikliği yapılamaz.`;
-  else if (rescheduleCount >= MAX_CUSTOMER_RESCHEDULES) {
+  else if (partyCompanionIds(appointment).length > 0) {
+    rescheduleBlockedReason = "Grup randevusunun saati buradan değiştirilemez. İptal edip yeni saat alabilir ya da işletmeyi arayabilirsiniz.";
+  } else if (rescheduleCount >= MAX_CUSTOMER_RESCHEDULES) {
     rescheduleBlockedReason = `Bu randevunun saati en fazla ${MAX_CUSTOMER_RESCHEDULES} kez değiştirilebilir. Lütfen işletmeyle iletişime geçin.`;
   }
 
@@ -4755,6 +4763,7 @@ export const rescheduleAppointment = onCall(
     const startAtMillis = Number(data.startAtMillis);
     if (!Number.isFinite(startAtMillis)) throw new HttpsError("invalid-argument", "Yeni randevu saati geçersiz.");
     await requireBusinessManager(uid, businessId);
+    const before = (await db.doc(`businesses/${businessId}/appointments/${appointmentId}`).get()).data();
     await rescheduleAppointmentCore({
       businessId,
       appointmentId,
@@ -4762,7 +4771,27 @@ export const rescheduleAppointment = onCall(
       requestedStaffId: optionalStaffId(data.staffId),
       actor: { kind: "manager", uid },
     });
-    return { success: true };
+    // Grup randevusu: arkadaşların randevuları da aynı farkla taşınır (kendi uzmanlarında, kapasite denetimiyle).
+    const companionIds = before ? partyCompanionIds(before) : [];
+    const beforeStart = before?.startAt instanceof Timestamp ? before.startAt.toMillis() : null;
+    let companionsMoved = 0;
+    let companionsFailed = 0;
+    if (companionIds.length && beforeStart !== null && beforeStart !== startAtMillis) {
+      const delta = startAtMillis - beforeStart;
+      const companions = await db.getAll(...companionIds.map((id) => db.doc(`businesses/${businessId}/appointments/${id}`)));
+      for (const companion of companions) {
+        const row = companion.data();
+        if (!row || !["pending", "confirmed"].includes(String(row.status)) || !(row.startAt instanceof Timestamp)) continue;
+        try {
+          await rescheduleAppointmentCore({ businessId, appointmentId: companion.id, startAtMillis: row.startAt.toMillis() + delta, requestedStaffId: null, actor: { kind: "manager", uid } });
+          companionsMoved += 1;
+        } catch (error) {
+          companionsFailed += 1;
+          logger.warn("Grup arkadaşı randevusu taşınamadı", { businessId, appointmentId: companion.id, error: String(error) });
+        }
+      }
+    }
+    return { success: true, companionsMoved, companionsFailed };
   }
 );
 
@@ -5277,6 +5306,13 @@ export const createAppointment = onCall(
     }
     if (!customerPhone || !/^\+90\d{10}$/.test(customerPhone)) {
       throw new HttpsError("invalid-argument", "Geçerli bir Türkiye telefon numarası girin.");
+    }
+    // Telefon başına sınır yalnız doğrulanmış numarada harcanır: aksi halde başkası bir numarayı
+    // doğrulamadan 10 istekle 24 saat kilitleyebilirdi. Asıl doğrulama yine işlem içinde yapılır.
+    const preVerification = (await db.doc(`verificationCodes/${customerPhone}`).get()).data();
+    const preVerifiedAt = preVerification?.verifiedAt instanceof Timestamp ? preVerification.verifiedAt.toMillis() : 0;
+    if (preVerification?.verified !== true || Date.now() - preVerifiedAt > 15 * 60_000) {
+      throw new HttpsError("unauthenticated", "Telefon doğrulaması eksik veya süresi dolmuş.");
     }
     await consumeSecurityLimit(`appointment:create:phone:${customerPhone}`, 10, 24 * 60 * 60_000);
     let customerName = bookingFields.collectName
@@ -5885,7 +5921,11 @@ export const updateDashboardAppointment = onCall(
           contactFields.customerNotify = contact.customerPhone && !contact.customerNotify ? false : FieldValue.delete();
           const currentCustomerId = String(currentData.customerId ?? "");
           if (contact.linkedUserId) contactFields.customerId = contact.linkedUserId;
-          else if (!currentCustomerId.startsWith("dashboard_")) contactFields.customerId = `dashboard_${appointmentId}`;
+          else if (!currentCustomerId.startsWith("dashboard_")) {
+            // Müşteri randevuyu hesabına kaydettiyse (gerçek uid) ve telefon aynıysa bağ korunur.
+            const ownedByAccount = currentCustomerId !== "" && !currentCustomerId.startsWith("guest_") && currentData.customerPhone === contact.customerPhone;
+            if (!ownedByAccount) contactFields.customerId = `dashboard_${appointmentId}`;
+          }
           if (contact.customerPhone && !currentData.publicToken) {
             const token = randomUUID();
             contactFields.publicToken = token;
@@ -6072,7 +6112,8 @@ export const claimGuestAppointments = onCall(
         if (data.publicToken !== token) return "mismatch";
         const customerId = String(data.customerId ?? "");
         if (customerId === uid) return "owned";
-        if (!customerId.startsWith("guest_")) return "foreign";
+        // Panelden açılan randevular da (dashboard_) bağlantıyı SMS ile alan müşteriye aittir; hesaba kaydedilebilir.
+        if (!customerId.startsWith("guest_") && !customerId.startsWith("dashboard_")) return "foreign";
         tx.update(ref, {
           customerId: uid,
           claimedFromGuestId: customerId,
@@ -6720,6 +6761,50 @@ export const appointmentCreated = onDocumentCreated(
   }
 );
 
+/**
+ * Müşteri kartındaki sonuç sayaçları (iptal / gelmedi / tamamlandı). Durum her yerden değişebildiği için
+ * (panel doğrudan yazar, müşteri bağlantısı, callable) tek yerden, tetikleyicide sayılır.
+ * Adisyonla tamamlanan randevu (checkoutReceiptId) finalizeAppointmentCheckout'ta sayılır.
+ */
+async function syncCustomerOutcomeCounters(
+  businessId: string,
+  before: FirebaseFirestore.DocumentData,
+  after: FirebaseFirestore.DocumentData
+): Promise<void> {
+  const phone = typeof after.customerPhone === "string" ? after.customerPhone.trim() : "";
+  if (!phone) return;
+  const field = ({ cancelled: "cancelledAppointments", no_show: "noShowAppointments", completed: "completedAppointments" } as Record<string, string>)[String(after.status)];
+  const previous = ({ cancelled: "cancelledAppointments", no_show: "noShowAppointments", completed: "completedAppointments" } as Record<string, string>)[String(before.status)];
+  const update: Record<string, unknown> = {};
+  if (field && !(after.status === "completed" && after.checkoutReceiptId)) update[field] = FieldValue.increment(1);
+  // Yanlışlıkla "gelmedi" deyip düzeltme gibi geçişlerde eski sayaç geri alınır.
+  if (previous && previous !== field && !(before.status === "completed" && before.checkoutReceiptId)) update[previous] = FieldValue.increment(-1);
+  if (!Object.keys(update).length) return;
+  const ref = db.doc(`businesses/${businessId}/customers/${customerDocumentId(phone)}`);
+  const snapshot = await ref.get();
+  if (!snapshot.exists) return;
+  await ref.update({ ...update, updatedAt: FieldValue.serverTimestamp() });
+}
+
+/** Grup randevusunun sahibi iptal edilince (panel ya da başka yol) aktif arkadaş randevuları da iptal edilir. */
+async function cancelPartyCompanions(businessId: string, primary: FirebaseFirestore.DocumentData): Promise<void> {
+  const ids = partyCompanionIds(primary);
+  if (!ids.length) return;
+  const refs = ids.map((id) => db.doc(`businesses/${businessId}/appointments/${id}`));
+  await db.runTransaction(async (tx) => {
+    const snapshots = await tx.getAll(...refs);
+    for (const snapshot of snapshots) {
+      if (!snapshot.exists || !["pending", "confirmed"].includes(String(snapshot.data()?.status))) continue;
+      tx.update(snapshot.ref, {
+        status: "cancelled",
+        cancellationReason: "Grup randevusunu alan kişinin randevusu iptal edildi.",
+        cancelledAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+  });
+}
+
 export const appointmentAutomationUpdated = onDocumentUpdated(
   {
     region: "europe-west1",
@@ -6755,6 +6840,14 @@ export const appointmentAutomationUpdated = onDocumentUpdated(
       await enqueueImmediateAppointmentSms(event.params.businessId, event.params.appointmentId, after, "cancellation");
     } else if (beforeStart !== afterStart && ["pending", "confirmed"].includes(String(after.status))) {
       await enqueueImmediateAppointmentSms(event.params.businessId, event.params.appointmentId, after, "reschedule");
+    }
+    if (before.status !== after.status) {
+      await syncCustomerOutcomeCounters(event.params.businessId, before, after)
+        .catch((error) => logger.warn("Müşteri sayaçları güncellenemedi", { error: String(error) }));
+    }
+    if (before.status !== "cancelled" && after.status === "cancelled") {
+      await cancelPartyCompanions(event.params.businessId, after)
+        .catch((error) => logger.warn("Grup randevusu arkadaşları iptal edilemedi", { error: String(error) }));
     }
     // Aynı güncellemede birden fazla olay olabilir (ör. iptal + saat değişimi); her biri ayrı kimlikle bir kez çalışır.
     for (const trigger of appointmentTransitionTriggers({ status: before.status, startMs: beforeStart }, { status: after.status, startMs: afterStart })) {
@@ -6870,8 +6963,8 @@ export const moderateReview = onCall(
     }
     const reasonInput = typeof data.reason === "string" ? data.reason : typeof data.moderationNote === "string" ? data.moderationNote : "";
     const reason = reasonInput.trim().slice(0, 500) || null;
-    const platformAdmin = request.auth?.token.email?.toString().toLowerCase() === "cihatwin@gmail.com"
-      || (await db.doc(`platformAdmins/${uid}`).get()).exists;
+    // E-posta doğrulanmış olmalı (isPlatformAdminAccount Admin SDK ile emailVerified'ı denetler).
+    const platformAdmin = await isPlatformAdminAccount(uid, request.auth?.token.email?.toString() ?? null);
     if (!platformAdmin) await requireBusinessManager(uid, businessId);
 
     const reviewRef = db.doc(`businesses/${businessId}/reviews/${reviewId}`);

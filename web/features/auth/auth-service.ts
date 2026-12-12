@@ -23,6 +23,7 @@ import { getFirebaseApp } from "@/lib/firebase/client";
 import { CUSTOM_AUTH_DOMAIN_ENABLED } from "@/lib/firebase/config";
 import { LOCALE_LABELS, tk } from "@/i18n/config";
 import { browserLocale } from "@/i18n/browser";
+import { endSupportSession } from "@/features/businesses/support-mode";
 
 function getAuthInstance() {
   return getAuth(getFirebaseApp());
@@ -172,6 +173,8 @@ export async function forgotPassword(email: string): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
+  // Süper admin destek modu oturumu çıkışta kapanır; aynı sekmede başka hesap açılınca devam etmesin.
+  if (typeof window !== "undefined") endSupportSession();
   await signOut(getAuthInstance());
 }
 

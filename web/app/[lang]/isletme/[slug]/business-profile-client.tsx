@@ -273,6 +273,9 @@ export default function BusinessProfileClient({ initialBusiness, initialWorkingH
 
   const slug = params.slug ?? business.slug;
   const bookingHref = `/isletme/${slug}/randevu`;
+  // Online randevu kapalıysa ana düğmeler randevu sayfası (hata ekranı) yerine telefona yönlenir.
+  const onlineBooking = business.allowOnlineBooking !== false;
+  const callHref = business.phone ? telHref(business.phone) : null;
   const isOwner = businesses.some((item) => item.id === business.id);
   const status: OpenStatus | null = nowMillis === null ? null : computeOpenStatus(workingHours, nowMillis);
   const today = nowMillis === null ? null : istanbulNow(nowMillis).day;
@@ -489,7 +492,9 @@ export default function BusinessProfileClient({ initialBusiness, initialWorkingH
               <small>{t("SANİYELER İÇİNDE")}</small>
               <h3>{t("Online randevunu oluştur")}</h3>
               <p>{t("Hizmetini ve uzmanını seç, uygun saati anında ayır.")}</p>
-              <Link href={bookingHref} className={styles.bookMain}><CalendarCheck2 size={19} aria-hidden="true" /> {t("Randevu Al")} <ArrowRight size={18} aria-hidden="true" /></Link>
+              {onlineBooking || !callHref
+                ? <Link href={bookingHref} className={styles.bookMain}><CalendarCheck2 size={19} aria-hidden="true" /> {t("Randevu Al")} <ArrowRight size={18} aria-hidden="true" /></Link>
+                : <a href={callHref} className={styles.bookMain}><Phone size={19} aria-hidden="true" /> {t("Arayarak randevu al")} <ArrowRight size={18} aria-hidden="true" /></a>}
               <div className={styles.bookSecondary}>
                 <button type="button" className={`${styles.bookGhost} ${favorite ? styles.bookGhostOn : ""}`} onClick={toggleFavorite} disabled={favoriteBusy} aria-pressed={favorite}>
                   {favoriteBusy ? <LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> : <Heart size={16} aria-hidden="true" />} {favorite ? t("Favorilerde") : t("Favorile")}
@@ -522,7 +527,9 @@ export default function BusinessProfileClient({ initialBusiness, initialWorkingH
         <div className={styles.barMsg}>
           <SupportRequestModal audience="storefront" businessId={business.id} businessName={business.name} triggerLabel={t("Mesaj")} triggerClassName="storefront-bar-msg" iconOnly />
         </div>
-        <Link href={bookingHref} className={styles.barBook}><CalendarCheck2 size={18} aria-hidden="true" /> {t("Randevu Al")}</Link>
+        {onlineBooking || !callHref
+          ? <Link href={bookingHref} className={styles.barBook}><CalendarCheck2 size={18} aria-hidden="true" /> {t("Randevu Al")}</Link>
+          : <a href={callHref} className={styles.barBook}><Phone size={18} aria-hidden="true" /> {t("Ara")}</a>}
       </div>
       </div>
     </div>

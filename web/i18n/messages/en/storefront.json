@@ -964,5 +964,7 @@
   "Arkadaşlarınız da aynı hizmeti alır. Saatler {count} kişinin aynı anda sığdığı saatlerdir; her kişiye o saatte boş bir uzman atanır.": "Your friends get the same service. Times shown fit all {count} people at once; each person is assigned a free specialist at that time.",
   "Birlikte gelecekler": "Coming with you",
   "{number}. kişinin adı": "Person {number}'s name",
-  "Onay ve hatırlatma mesajları yalnız sizin telefonunuza gelir.": "Confirmation and reminder messages are sent only to your phone."
+  "Onay ve hatırlatma mesajları yalnız sizin telefonunuza gelir.": "Confirmation and reminder messages are sent only to your phone.",
+  "Arayarak randevu al": "Call to book",
+  "Telefon doğrulamanızın süresi doldu. Devam'a basınca yeni kod gönderilecek.": "Your phone verification has expired. Press Continue and we'll send a new code."
 }

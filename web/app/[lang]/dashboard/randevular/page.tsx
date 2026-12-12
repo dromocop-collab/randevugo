@@ -273,7 +273,8 @@ export default function AppointmentsPage() {
     const duration = Math.max(5, (new Date(rescheduling.endAt).getTime() - new Date(rescheduling.startAt).getTime()) / 60_000 || Number(rescheduling.serviceDurationMinutes) || 30);
     setSavingReschedule(true);
     try {
-      await rescheduleAppointment(businessId, rescheduling.id, { startAt, endAt: new Date(startAt.getTime() + duration * 60_000), staffId: rescheduling.staffId });
+      const moved = await rescheduleAppointment(businessId, rescheduling.id, { startAt, endAt: new Date(startAt.getTime() + duration * 60_000), staffId: rescheduling.staffId });
+      if (moved.companionsFailed > 0) toast.warning(t("Grup randevusundaki {count} kişinin randevusu yeni saate taşınamadı (uzmanı dolu). Lütfen ayrıca kontrol edin.", { count: moved.companionsFailed }));
       toast.success(t("Randevu yeni saate taşındı; müşteriye bildirim gönderilir."));
       setRescheduling(null);
       await reload();
@@ -422,10 +423,10 @@ export default function AppointmentsPage() {
 
             <div className={styles.actionGrid}>
               {canViewCustomerContact && sel.customerPhone && <Button variant="soft" icon={Phone} href={`tel:${sel.customerPhone}`}>{t("Ara")}</Button>}
-              {canManageStatus && selOpen && <Button variant="soft" icon={CalendarClock} onClick={() => openReschedule(sel)}>{t("Saati değiştir")}</Button>}
-              {canManageStatus && !["cancelled", "no_show"].includes(sel.status) && <Button variant="soft" icon={Plus} onClick={() => openServiceEditor(sel)}>{t("Hizmet ekle / düzenle")}</Button>}
+              {canManageStatus && access?.role !== "staff" && selOpen && <Button variant="soft" icon={CalendarClock} onClick={() => openReschedule(sel)}>{t("Saati değiştir")}</Button>}
+              {canManageStatus && selOpen && <Button variant="soft" icon={Plus} onClick={() => openServiceEditor(sel)}>{t("Hizmet ekle / düzenle")}</Button>}
               {canManageStatus && !["cancelled", "no_show"].includes(sel.status) && sel.paymentStatus !== "paid" && <Button variant="soft" icon={ReceiptText} href={`/dashboard/operasyon?appointment=${encodeURIComponent(sel.id)}`}>{t("Adisyon aç")}</Button>}
-              {canManageStatus && sel.status !== "no_show" && selPast && <Button variant="secondary" icon={UserX} loading={selBusy} onClick={() => void handleStatusChange(sel, "no_show")}>{t("Gelmedi")}</Button>}
+              {canManageStatus && selOpen && selPast && <Button variant="secondary" icon={UserX} loading={selBusy} onClick={() => void handleStatusChange(sel, "no_show")}>{t("Gelmedi")}</Button>}
               {canManageStatus && selOpen && <Button variant="dangerSoft" icon={CircleX} disabled={selBusy} onClick={() => setConfirmCancel(sel)}>{t("İptal et")}</Button>}
             </div>
             {!canManageStatus && <Callout tone="neutral" icon={CheckCircle2} title={t("Salt okunur")}>{t("Randevu durumunu değiştirme yetkiniz yok.")}</Callout>}
@@ -482,7 +483,7 @@ export default function AppointmentsPage() {
         description={serviceEditor ? <>{serviceEditor.customerName} · {t("Ana hizmet:")} <b>{localizedAppointmentServiceName(serviceEditor, locale) || t("Hizmet")}</b></> : undefined}
         headerExtra={<div className={styles.serviceSearch}><SearchField value={serviceSearch} onChange={setServiceSearch} placeholder={t("Ek hizmet ara…")} /><Badge tone="accent">{t("{count} seçili", { count: selectedExtraServices.length })}</Badge></div>}
         footer={<div className={styles.serviceFoot}>
-          {editorScheduleConflict && <Callout tone="amber" title={t("Çakışma uyarısı")}>{t("Yeni bitiş saati {name} müşterisinin {time} randevusuyla çakışıyor. Yine de kaydedebilirsiniz.", { name: editorScheduleConflict.customerName, time: formatTime(editorScheduleConflict.startAt) })}</Callout>}
+          {editorScheduleConflict && <Callout tone="amber" title={t("Çakışma uyarısı")}>{t("Yeni bitiş saati {name} müşterisinin {time} randevusuyla çakışıyor. Kaydetmek için hizmetleri azaltın ya da randevunun saatini değiştirin.", { name: editorScheduleConflict.customerName, time: formatTime(editorScheduleConflict.startAt) })}</Callout>}
           <div className={styles.totals}>
             <span><small>{t("Ek hizmet")}</small><b>{selectedExtraServices.length}</b></span>
             <span><small>{t("Toplam süre")}</small><b>{t("{minutes} dk", { minutes: editorTotalDuration })}</b></span>

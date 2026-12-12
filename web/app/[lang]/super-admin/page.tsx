@@ -80,7 +80,7 @@ async function readBusinessSubscriptions(db: Firestore, businessIds: string[]): 
   return settled.flatMap((result) => result.status === "fulfilled" && result.value.exists() ? [result.value] : []);
 }
 
-type AppointmentCounts = { total: number; last7: number; prev7: number | null; last30: number; completed: number; cancelled: number; noShow: number };
+type AppointmentCounts = { total: number; last7: number; prev7: number | null; last30: number; completed: number; cancelled: number; noShow: number; failed?: boolean };
 const COUNTED_STATUSES = ["pending", "confirmed", "completed", "cancelled", "no_show"];
 
 function countAppointmentDocs(docs: DataDoc[], fourteenDaysAgo: number, sevenDaysAgo: number, thirtyDaysAgo: number): AppointmentCounts {
@@ -111,8 +111,9 @@ async function loadAppointmentCounts(db: Firestore, businessIds: string[], fourt
       count(query(group, where("status", "==", "completed"))),
       count(query(group, where("status", "==", "cancelled"))),
       count(query(group, where("status", "==", "no_show"))),
-      count(query(group, where("startAt", ">=", Timestamp.fromMillis(thirtyDaysAgo)))),
-      count(query(group, where("startAt", ">=", Timestamp.fromMillis(sevenDaysAgo)))),
+      // Gelecekteki randevular "son N gün"e sayılmaz; önceki 7 günle aynı genişlikte pencere.
+      count(query(group, where("startAt", ">=", Timestamp.fromMillis(thirtyDaysAgo)), where("startAt", "<", Timestamp.now()))),
+      count(query(group, where("startAt", ">=", Timestamp.fromMillis(sevenDaysAgo)), where("startAt", "<", Timestamp.now()))),
     ]);
     // Önceki 7 gün yalnızca trend için; başarısız olursa trend gösterilmez.
     const prev7 = await count(query(group, where("startAt", ">=", Timestamp.fromMillis(fourteenDaysAgo)), where("startAt", "<", Timestamp.fromMillis(sevenDaysAgo)))).catch(() => null);
@@ -120,7 +121,7 @@ async function loadAppointmentCounts(db: Firestore, businessIds: string[], fourt
   } catch {
     // Eskiden her işletmenin tüm randevularını okuyan yedek yol vardı (binlerce okuma); artık sayım alınamazsa 0 gösterilir.
     void businessIds; void countAppointmentDocs;
-    return { total: 0, completed: 0, cancelled: 0, noShow: 0, last30: 0, last7: 0, prev7: null };
+    return { total: 0, completed: 0, cancelled: 0, noShow: 0, last30: 0, last7: 0, prev7: null, failed: true };
   }
 }
 
@@ -171,7 +172,8 @@ export default function SuperAdminDashboard() {
     const requests = {
       users: userCountRequest.then((): DataDoc[] => []),
       businesses: Promise.resolve(businessDocs as DataDoc[]),
-      appointments: appointmentCountsRequest.then((): DataDoc[] => []),
+      // Sayım alınamadıysa kaynak sağlığı "başarısız" görünür (sessiz 0 yerine).
+      appointments: appointmentCountsRequest.then((counts): DataDoc[] => { if (counts.failed) throw new Error("Randevu sayımı alınamadı"); return []; }),
       subscriptions: withFallback(
         getDocs(collection(db, "subscriptions")),
         () => readBusinessSubscriptions(db, businessIds),

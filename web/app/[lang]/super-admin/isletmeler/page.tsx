@@ -200,6 +200,8 @@ function BusinessesView({ initialQuery, autoOpen, initialStatus }: { initialQuer
   }
 
   async function decide(biz: BusinessItem, decision: "approved" | "rejected") {
+    // Red mağazayı yayından kaldırır; yanlış tıklamaya karşı onay istenir.
+    if (decision === "rejected" && !window.confirm(`${biz.name} başvurusu reddedilsin mi? Mağaza yayından kalkar.`)) return;
     setBusy(`review:${biz.id}`);
     try {
       await reviewBusiness(biz.id, decision);
@@ -598,6 +600,11 @@ function BusinessDetailSheet({
       description={<span className="mt-1 flex flex-wrap gap-1.5"><Badge tone={s.tone} dot size="sm">{s.label}</Badge><PlanBadge planId={biz.plan} plans={plans} />{biz.hiddenFromDiscovery ? <Badge size="sm" icon={EyeOff}>Keşifte gizli</Badge> : <Badge size="sm" tone="green" icon={Eye}>Keşifte görünür</Badge>}</span>}
     >
       <div className={styles.detail}>
+        {biz.status === "rejected" && !biz.isSuspended && (
+          <Callout tone="red" icon={X} title="Bu mağazanın başvurusu reddedildi" action={<AdminButton size="sm" variant="primary" icon={Check} loading={isBusy("review")} disabled={anyBusy} onClick={() => onDecide("approved")}>Yine de onayla</AdminButton>}>
+            Yanlışlıkla reddedildiyse buradan onaylayıp yayına açabilirsiniz.
+          </Callout>
+        )}
         {biz.status === "pending_review" && !biz.isSuspended && (
           <Callout tone="amber" icon={PackageCheck} title="Bu mağaza onay bekliyor" action={<span className="flex gap-2">
             <AdminButton size="sm" variant="danger" icon={X} loading={isBusy("review")} disabled={anyBusy} onClick={() => onDecide("rejected")}>Reddet</AdminButton>

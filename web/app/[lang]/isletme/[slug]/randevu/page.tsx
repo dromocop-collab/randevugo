@@ -175,7 +175,7 @@ export default function BookingPage() {
           businessHours={workingHours}
           minimumBookingNoticeMinutes={business.minimumBookingNoticeMinutes}
           appointmentBufferMinutes={business.appointmentBufferMinutes}
-          maximumBookingDaysAhead={business.maximumBookingDaysAhead}
+          maximumBookingDaysAhead={Math.max(1, Math.floor(Number(business.maximumBookingDaysAhead)) || 30)}
           slotIntervalMinutes={business.slotIntervalMinutes ?? 15}
           preselectedServiceId={preselectedServiceId}
           preselectedVariantId={preselectedVariantId}

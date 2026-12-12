@@ -174,15 +174,18 @@ export async function rescheduleAppointment(
   businessId: string,
   appointmentId: string,
   payload: { startAt: Date; endAt: Date; staffId: string }
-): Promise<void> {
+): Promise<{ companionsMoved: number; companionsFailed: number }> {
   const functions = getFunctions(getFirebaseApp(), "europe-west1");
   const callable = call(functions, "rescheduleAppointment");
-  await callable({
+  const result = await callable({
     businessId,
     appointmentId,
     staffId: payload.staffId,
     startAtMillis: payload.startAt.getTime(),
   });
+  // Grup randevusunda arkadaşların randevuları da sunucuda aynı farkla taşınır.
+  const data = (result?.data ?? {}) as { companionsMoved?: unknown; companionsFailed?: unknown };
+  return { companionsMoved: Number(data.companionsMoved) || 0, companionsFailed: Number(data.companionsFailed) || 0 };
 }
 
 export interface CreatedAppointment {

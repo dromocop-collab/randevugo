@@ -184,8 +184,10 @@ export async function createSpecialDay(
   data: { date: string; type: string; start?: string; end?: string; description?: string }
 ) {
   const db = getDb();
+  // Firestore undefined alan kabul etmez: boş açıklama/saat alanları hiç yazılmaz.
+  const fields = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
   await addDoc(collection(db, "businesses", businessId, "specialDays"), {
-    ...data,
+    ...fields,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

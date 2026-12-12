@@ -100,7 +100,6 @@
   "Ek hizmet ara…": "Search add-on services…",
   "{count} seçili": "{count} selected",
   "Çakışma uyarısı": "Overlap warning",
-  "Yeni bitiş saati {name} müşterisinin {time} randevusuyla çakışıyor. Yine de kaydedebilirsiniz.": "The new end time overlaps with {name}'s {time} appointment. You can still save.",
   "Ek hizmet": "Add-ons",
   "Toplam süre": "Total duration",
   "Toplam tutar": "Total amount",
@@ -688,5 +687,8 @@
   "Bu uzmanda fiyat gösterilmez; kesin tutarı iş bitince girersiniz.": "No price is shown for this specialist; you enter the final amount when the job is done.",
   "En yüksek fiyat, en düşük fiyattan az olamaz.": "The highest price can't be lower than the lowest price.",
   "Grup randevusu (2–3 kişi)": "Group booking (2–3 people)",
-  "Açıkken müşteri arkadaşlarıyla aynı saate birlikte randevu alabilir. Her kişi ayrı randevu olur ve o saatte boş olan uzmana atanır; ekipte aynı anda yeterli yer yoksa seçenek görünmez.": "When on, customers can book the same time together with friends. Each person gets a separate appointment with a specialist who is free then; if the team has no room at once, the option is hidden."
+  "Açıkken müşteri arkadaşlarıyla aynı saate birlikte randevu alabilir. Her kişi ayrı randevu olur ve o saatte boş olan uzmana atanır; ekipte aynı anda yeterli yer yoksa seçenek görünmez.": "When on, customers can book the same time together with friends. Each person gets a separate appointment with a specialist who is free then; if the team has no room at once, the option is hidden.",
+  "{name} kaydedildi ama yetkiler hesabına aktarılamadı. Lütfen tekrar kaydedin.": "{name} was saved, but the permissions could not be applied to their account. Please save again.",
+  "Grup randevusundaki {count} kişinin randevusu yeni saate taşınamadı (uzmanı dolu). Lütfen ayrıca kontrol edin.": "{count} person(s) in the group booking could not be moved to the new time (their specialist is busy). Please check separately.",
+  "Yeni bitiş saati {name} müşterisinin {time} randevusuyla çakışıyor. Kaydetmek için hizmetleri azaltın ya da randevunun saatini değiştirin.": "The new end time overlaps {name}'s appointment at {time}. To save, remove services or change the appointment time."
 }

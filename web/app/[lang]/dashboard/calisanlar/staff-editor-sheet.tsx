@@ -227,8 +227,10 @@ export function StaffEditorSheet({
         workingHours: cleanSchedule(staffHours),
         leaveDates,
       });
-      if (item.linkedUid) await linkStaffAccount(businessId, item.id).catch(() => undefined);
-      toast.success(t("{name} güncellendi.", { name: item.fullName }));
+      // Etkin yetkiler hesap (members) kaydındadır; eşitleme başarısızsa sessiz kalınmaz.
+      const permissionsSynced = item.linkedUid ? await linkStaffAccount(businessId, item.id).then(() => true, () => false) : true;
+      if (permissionsSynced) toast.success(t("{name} güncellendi.", { name: item.fullName }));
+      else toast.warning(t("{name} kaydedildi ama yetkiler hesabına aktarılamadı. Lütfen tekrar kaydedin.", { name: item.fullName }));
       await onRefresh();
       onClose();
     } catch {
