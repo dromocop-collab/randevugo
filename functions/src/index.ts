@@ -34,6 +34,8 @@ import { PAYTR_CHECKOUT_BASE, PAYTR_TOKEN_URL, buildUserBasket, isMerchantOid, n
 import { addressFingerprint, geocodeQueries, parseNominatim, validateOwnerPin, type BusinessGeo } from "./geo-domain.js";
 import { appointmentTransitionTriggers, automationRuleMatches, automationVariables, parseAutomationRule, renderAutomationText, type BusinessAutomationTrigger } from "./automation-domain.js";
 import { RECOMMENDED_PLATFORM_PLANS, TRIAL_PLAN_ID, recommendedPlanPatch, DEFAULT_PLATFORM_PLAN_ID, defaultPlatformPlan, statusAfterUnsuspend, statusBeforeSuspending } from "./platform-admin-domain.js";
+import { AI_DEFAULT_DAILY_LIMIT, AI_HISTORY_LIMIT, AI_REPLY_SCHEMA, aiDayKey, buildMessages, buildSystemPrompt, parseAiReply, shouldAiReply, type AiMatch, type AiPlan, type AiTurn } from "./whatsapp-ai-domain.js";
+import Anthropic from "@anthropic-ai/sdk";
 import { DEFAULT_AUTO_REPLY, INBOX_MEDIA_MAX_BYTES, conversationId, extractIncomingMessages, formatInboxPhone, inboxPreview, mediaExtension, messageDocId, renderAutoReply, sanitizeQuickReplies, shouldAutoReply, windowState, type IncomingMessage } from "./whatsapp-inbox-domain.js";
 import { parseBusinessSuggestion } from "./business-suggestion-domain.js";
 import { authorLabel, authorUpdateNotice, parseFeatureRequest, toggleVote, type FeatureRequestAudience } from "./feature-request-domain.js";
@@ -65,6 +67,7 @@ const OVERLAP_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const MUTLUCELL_USERNAME = defineSecret("MUTLUCELL_USERNAME");
 const MUTLUCELL_API_KEY = defineSecret("MUTLUCELL_API_KEY");
 const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
+const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 
 
 const MUTLUCELL_SEND_URL =
@@ -7704,7 +7707,7 @@ export const whatsappWebhook = onRequest(
 const inboxConversationRef = (id: string) => db.doc(`whatsappConversations/${id}`);
 const tsMillis = (value: unknown) => value instanceof Timestamp ? value.toMillis() : null;
 
-type InboxSettings = { autoReplyEnabled: boolean; autoReplyText: string; quickReplies: Array<{ title: string; text: string }>; signupEnabled: boolean };
+type InboxSettings = { autoReplyEnabled: boolean; autoReplyText: string; quickReplies: Array<{ title: string; text: string }>; signupEnabled: boolean; aiEnabled: boolean; aiDailyLimit: number };
 
 function inboxSettingsOf(raw: FirebaseFirestore.DocumentData | undefined): InboxSettings {
   const inbox = (raw?.inbox ?? {}) as Record<string, unknown>;
@@ -7714,6 +7717,9 @@ function inboxSettingsOf(raw: FirebaseFirestore.DocumentData | undefined): Inbox
     quickReplies: sanitizeQuickReplies(inbox.quickReplies),
     // WhatsApp'tan işletme kaydı botu (kaydol/işletmemi kaydet yazana). Varsayılan açık.
     signupEnabled: inbox.signupEnabled !== false,
+    // Kalıp cevabın yetmediği serbest mesajlara Claude cevabı (günlük sınırlı). Varsayılan açık.
+    aiEnabled: inbox.aiEnabled !== false,
+    aiDailyLimit: Number.isFinite(Number(inbox.aiDailyLimit)) && Number(inbox.aiDailyLimit) >= 0 ? Math.min(1000, Math.floor(Number(inbox.aiDailyLimit))) : AI_DEFAULT_DAILY_LIMIT,
   };
 }
 
@@ -8054,7 +8060,7 @@ async function storeInboxMedia(conversationIdValue: string, messageId: string, m
 
 /** Yeni gelen mesaj: medya indir, müşteri eşleştir, otomatik cevap, yöneticilere bildirim. */
 export const whatsappInboxMessageCreated = onDocumentCreated(
-  { document: "whatsappConversations/{conversationId}/messages/{messageId}", region: "europe-west1", memory: "512MiB", timeoutSeconds: 120 },
+  { document: "whatsappConversations/{conversationId}/messages/{messageId}", region: "europe-west1", memory: "512MiB", timeoutSeconds: 120, secrets: [ANTHROPIC_API_KEY] },
   async (event) => {
     const message = event.data?.data();
     if (!message || message.direction !== "in") return;
@@ -8096,7 +8102,12 @@ export const whatsappInboxMessageCreated = onDocumentCreated(
     const settings = inboxSettingsOf((await db.doc(WHATSAPP_SETTINGS_PATH).get()).data());
     // Memnuniyet anketine düğmeyle verilen yanıtlar zaten teşekkür mesajı alıyor.
     const isSurveyAnswer = message.contextId && (message.type === "button" || message.type === "interactive");
-    if (!isSurveyAnswer && shouldAutoReply({
+    let aiHandled = false;
+    if (!isSurveyAnswer) {
+      aiHandled = await handleInboxAiReply(cid, phone, message, conversation, settings)
+        .catch((error) => { logger.warn("Yapay zekâ cevabı verilemedi", { error: String(error) }); return false; });
+    }
+    if (!isSurveyAnswer && !aiHandled && shouldAutoReply({
       enabled: settings.autoReplyEnabled, type: message.type,
       lastAutoReplyAt: tsMillis(conversation.lastAutoReplyAt), lastManualReplyAt: tsMillis(conversation.lastManualReplyAt),
     })) {
@@ -8113,6 +8124,71 @@ export const whatsappInboxMessageCreated = onDocumentCreated(
     await Promise.all(tasks);
   },
 );
+
+/* ── Gelen kutusu yapay zekâ cevabı (Claude) — whatsapp-ai-domain.ts ─────────────────────────────────────── */
+const AI_MODEL = "claude-opus-5-5";
+let anthropicClient: Anthropic | null = null;
+
+async function loadAiPlans(): Promise<AiPlan[]> {
+  const snapshot = await db.collection("platformPlans").get().catch(() => null);
+  if (!snapshot) return [];
+  const num = (value: unknown) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
+  return snapshot.docs.map((document) => document.data())
+    .filter((plan) => plan.isActive !== false && plan.active !== false && plan.isPublic !== false && plan.visible !== false && plan.status !== "inactive")
+    .filter((plan) => num(plan.monthlyPrice ?? plan.price))
+    .sort((a, b) => Number(a.sortOrder ?? 99) - Number(b.sortOrder ?? 99))
+    .slice(0, 4)
+    .map((plan) => ({
+      label: shortText(plan.label ?? plan.name ?? "Paket", 40), monthlyPrice: num(plan.monthlyPrice ?? plan.price), yearlyPrice: num(plan.yearlyPrice),
+      maxStores: num(plan.maxStores), maxStaff: num(plan.maxStaff), smsMonthlyQuota: num(plan.smsMonthlyQuota),
+      description: typeof plan.description === "string" ? shortText(plan.description, 160) : null, recommended: plan.isRecommended === true || plan.highlighted === true,
+    }));
+}
+
+/** Kalıp cevabın yetmediği serbest metne Claude ile cevap verir. Cevap verdiyse true (klasik otomatik cevap atlanır). */
+async function handleInboxAiReply(cid: string, phone: string, message: FirebaseFirestore.DocumentData, conversation: FirebaseFirestore.DocumentData, settings: ReturnType<typeof inboxSettingsOf>): Promise<boolean> {
+  const apiKey = (() => { try { return ANTHROPIC_API_KEY.value(); } catch { return ""; } })();
+  if (!apiKey) return false;
+  const usageRef = db.doc(`whatsappAiUsage/${aiDayKey()}`);
+  const usedToday = Number((await usageRef.get()).data()?.count ?? 0);
+  if (!shouldAiReply({
+    enabled: settings.aiEnabled, type: String(message.type ?? ""), text: typeof message.text === "string" ? message.text : null,
+    lastManualReplyAt: tsMillis(conversation.lastManualReplyAt), usedToday, dailyLimit: settings.aiDailyLimit, aiPaused: conversation.aiPaused === true,
+  })) return false;
+
+  const historySnap = await inboxConversationRef(cid).collection("messages").orderBy("createdAt", "desc").limit(AI_HISTORY_LIMIT).get();
+  const turns: AiTurn[] = historySnap.docs.reverse().map((document) => document.data())
+    .filter((row) => typeof row.text === "string" && row.text.trim() && (row.direction === "in" || row.direction === "out"))
+    .map((row) => ({ direction: row.direction as "in" | "out", text: String(row.text) }));
+  const rawMatch = (conversation.match ?? null) as Record<string, unknown> | null;
+  const match: AiMatch = rawMatch?.businessId ? {
+    businessName: String(rawMatch.businessName ?? ""), businessPhone: typeof rawMatch.businessPhone === "string" ? rawMatch.businessPhone : null,
+    businessSlug: typeof rawMatch.businessSlug === "string" ? rawMatch.businessSlug : null, serviceName: String(rawMatch.serviceName ?? ""),
+    appointmentStartAt: tsMillis(rawMatch.appointmentStartAt), appointmentStatus: String(rawMatch.appointmentStatus ?? ""),
+  } : null;
+  const messages = buildMessages(turns, match, typeof conversation.profileName === "string" ? conversation.profileName : null);
+  if (!messages.length) return false;
+
+  // Sayaç önce artar: aynı anda gelen mesajlarda sınır aşılmasın.
+  await usageRef.set({ count: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 60 * 86_400_000) }, { merge: true });
+  anthropicClient ??= new Anthropic({ apiKey, timeout: 45_000, maxRetries: 1 });
+  const response = await anthropicClient.beta.messages.create({
+    model: AI_MODEL,
+    max_tokens: 2000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: [{ type: "text", text: buildSystemPrompt(await loadAiPlans()), cache_control: { type: "ephemeral" } }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: AI_REPLY_SCHEMA } },
+    messages,
+  }) as unknown as { stop_reason?: string; content?: Array<{ type: string; text?: string }>; usage?: { input_tokens?: number; output_tokens?: number } };
+  if (response.stop_reason === "refusal") return false;
+  const reply = parseAiReply(response.content?.find((block) => block.type === "text")?.text);
+  if (!reply) return false;
+  await sendInboxText(cid, phone, reply.cevap, { uid: null, name: "Yapay zekâ asistanı", auto: true });
+  await usageRef.set({ inputTokens: FieldValue.increment(response.usage?.input_tokens ?? 0), outputTokens: FieldValue.increment(response.usage?.output_tokens ?? 0) }, { merge: true });
+  if (reply.insanaDevret) await inboxConversationRef(cid).set({ needsHuman: true, status: "open" }, { merge: true });
+  return true;
+}
 
 async function requireInboxAdmin(request: { auth?: { uid: string; token: Record<string, unknown> } }) {
   const uid = request.auth?.uid;
@@ -8182,7 +8258,8 @@ export const getWhatsAppInboxSettings = onCall(
   async (request) => {
     await requireInboxAdmin(request);
     const settings = inboxSettingsOf((await db.doc(WHATSAPP_SETTINGS_PATH).get()).data());
-    return { ...settings, defaultAutoReply: DEFAULT_AUTO_REPLY };
+    const usage = (await db.doc(`whatsappAiUsage/${aiDayKey()}`).get()).data() ?? {};
+    return { ...settings, defaultAutoReply: DEFAULT_AUTO_REPLY, aiUsedToday: Number(usage.count ?? 0) };
   },
 );
 
@@ -8197,6 +8274,8 @@ export const updateWhatsAppInboxSettings = onCall(
       autoReplyText: autoReplyText || DEFAULT_AUTO_REPLY,
       quickReplies: sanitizeQuickReplies(request.data?.quickReplies),
       signupEnabled: request.data?.signupEnabled !== false,
+      aiEnabled: request.data?.aiEnabled !== false,
+      aiDailyLimit: Math.max(0, Math.min(1000, Math.floor(Number(request.data?.aiDailyLimit ?? AI_DEFAULT_DAILY_LIMIT)) || 0)),
     };
     await db.doc(WHATSAPP_SETTINGS_PATH).set({ inbox: { ...inbox, updatedAt: FieldValue.serverTimestamp(), updatedByUid: uid } }, { merge: true });
     await db.collection("platformAuditLogs").add({ action: "whatsapp.inbox_settings_updated", actorUid: uid, autoReplyEnabled: inbox.autoReplyEnabled, createdAt: FieldValue.serverTimestamp() });

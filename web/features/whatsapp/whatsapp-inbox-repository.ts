@@ -26,7 +26,7 @@ export type InboxMessage = {
   reaction: { emoji: string; messageId: string } | null;
 };
 
-export type InboxSettings = { autoReplyEnabled: boolean; autoReplyText: string; quickReplies: Array<{ title: string; text: string }>; signupEnabled: boolean; defaultAutoReply: string };
+export type InboxSettings = { autoReplyEnabled: boolean; autoReplyText: string; quickReplies: Array<{ title: string; text: string }>; signupEnabled: boolean; aiEnabled: boolean; aiDailyLimit: number; aiUsedToday?: number; defaultAutoReply: string };
 
 const ms = (value: unknown) => value && typeof (value as Timestamp).toMillis === "function" ? (value as Timestamp).toMillis() : null;
 
@@ -87,7 +87,7 @@ export async function getInboxSettings() {
   return (await fn<Record<string, never>, InboxSettings>("getWhatsAppInboxSettings")({})).data;
 }
 
-export async function saveInboxSettings(input: Omit<InboxSettings, "defaultAutoReply">) {
+export async function saveInboxSettings(input: Omit<InboxSettings, "defaultAutoReply" | "aiUsedToday">) {
   return (await fn<typeof input, InboxSettings>("updateWhatsAppInboxSettings")(input)).data;
 }
 
