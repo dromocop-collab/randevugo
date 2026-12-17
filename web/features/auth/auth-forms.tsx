@@ -488,6 +488,13 @@ function VisualCards({ variant }: { variant: AccountType }) {
 export function AuthScreen({ variant = "customer", mode, children }: { variant?: AccountType; mode: ScreenMode; children: ReactNode }) {
   const t = useT();
   const { user, status } = useAuth();
+  const screenRouter = useRouter();
+  // Oturum açıkken ?next= ile gelinirse (ör. çalışan davet e-postasındaki "Panele git") doğrudan hedefe geçilir.
+  useEffect(() => {
+    if (status !== "authenticated" || !user || mode !== "login") return;
+    if (!new URLSearchParams(window.location.search).get("next")) return;
+    screenRouter.replace(getSafeNextPath(variant === "customer" ? "/hesabim" : "/dashboard"));
+  }, [status, user, mode, variant, screenRouter]);
   const copy = SCREEN_COPY[variant][mode];
   const title = rich(t(copy.title));
   const customer = variant === "customer";
@@ -998,6 +1005,7 @@ export function RegisterForm({ accountType = "business", embedded = false }: { a
 /* ─────────────────── ŞİFREMİ UNUTTUM (6 haneli kod) ─────────────────── */
 export function ForgotPasswordForm() {
   const t = useT();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [staffInvite, setStaffInvite] = useState(false);
   const [loginHref, setLoginHref] = useState("/giris");
@@ -1072,6 +1080,13 @@ export function ForgotPasswordForm() {
     try {
       const fn = httpsCallable(getCloudFunctions(), "resetPasswordWithCode");
       await fn({ email, code, newPassword });
+      // Şifre belirlenince tekrar giriş istemeden oturum açılır; çalışan daveti ve işletme hesabı doğrudan panele gider.
+      const signedIn = await loginWithEmailPassword(email, newPassword).then(() => true, () => false);
+      if (signedIn) {
+        toast.success(staffInvite ? t("Çalışan hesabın hazır, panele giriş yapıldı! 🎉") : t("Şifreniz güncellendi, giriş yapıldı! 🎉"));
+        router.replace(loginHref === "/isletmeler/giris" ? "/dashboard" : "/hesabim");
+        return;
+      }
       toast.success(t("Şifreniz başarıyla güncellendi! 🎉"));
       setStep("done");
     } catch (error) {

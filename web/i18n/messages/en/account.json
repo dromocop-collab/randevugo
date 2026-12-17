@@ -622,5 +622,7 @@
   "KİŞİSEL RİTMİN": "YOUR RHYTHM",
   "Tam zamanı": "Right on time",
   "Yarın zamanı": "Due tomorrow",
-  "{count} gün gecikti": "{count} days overdue"
+  "{count} gün gecikti": "{count} days overdue",
+  "Çalışan hesabın hazır, panele giriş yapıldı! 🎉": "Your staff account is ready and you're signed in to the panel! 🎉",
+  "Şifreniz güncellendi, giriş yapıldı! 🎉": "Your password was updated and you're signed in! 🎉"
 }

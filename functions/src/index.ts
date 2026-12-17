@@ -5159,7 +5159,7 @@ async function linkStaffToUserAccount(
   if (shouldInvite) {
     const ctaUrl = created
       ? `https://seninrandevun.com/sifremi-unuttum?email=${encodeURIComponent(email)}&source=staff-invite`
-      : `https://seninrandevun.com/giris?email=${encodeURIComponent(email)}&next=${encodeURIComponent("/dashboard")}`;
+      : `https://seninrandevun.com/isletmeler/giris?email=${encodeURIComponent(email)}&next=${encodeURIComponent("/dashboard")}`;
     batch.set(db.collection("mail").doc(), {
       to: email,
       message: (({ subject, html, text }) => ({ subject, html, text }))(
