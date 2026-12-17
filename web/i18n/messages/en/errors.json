@@ -1,4 +1,6 @@
 {
+  "Bu e-posta adresiyle kayıtlı bir çalışan zaten var.": "A staff member with this email already exists.",
+  "Bu çalışan şu anda oluşturuluyor. Lütfen birkaç saniye bekleyin.": "This staff member is being created. Please wait a few seconds.",
   "Çok fazla istek gönderildi. Lütfen daha sonra tekrar deneyin.": "Too many requests. Please try again later.",
   "Oturum bulunamadı.": "You're not signed in.",
   "Ek randevu alanları şu anda platform genelinde kapalı.": "Custom booking fields are currently turned off across the platform.",
