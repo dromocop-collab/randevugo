@@ -4957,6 +4957,23 @@ export const createStaffMember = onCall(
     const existing = await db.collection(`businesses/${businessId}/staff`).where("isActive", "==", true).limit(maxStaff + 1).get();
     if (existing.size >= maxStaff) throw new HttpsError("resource-exhausted", `Paketiniz en fazla ${maxStaff} aktif çalışana izin veriyor.`);
     const input = data.staff && typeof data.staff === "object" ? data.staff as Record<string, unknown> : {};
+    // Çift kayıt koruması: eski iOS sürümünde Kaydet'e art arda basmak aynı çalışanı defalarca açıyordu.
+    const requestedEmail = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+    if (requestedEmail && existing.docs.some((doc) => String(doc.data().email ?? "").trim().toLowerCase() === requestedEmail)) {
+      throw new HttpsError("already-exists", "Bu e-posta adresiyle kayıtlı bir çalışan zaten var.");
+    }
+    if (requestedEmail) {
+      // Aynı anda gelen ikinci istek de yakalansın: e-posta başına 30 sn'lik oluşturma kilidi.
+      const lockRef = db.doc(`businesses/${businessId}/staffCreateLocks/${createHash("sha256").update(requestedEmail).digest("hex").slice(0, 32)}`);
+      await db.runTransaction(async (tx) => {
+        const lock = await tx.get(lockRef);
+        const lockedAt = lock.data()?.createdAt;
+        if (lockedAt instanceof Timestamp && Date.now() - lockedAt.toMillis() < 30_000) {
+          throw new HttpsError("already-exists", "Bu çalışan şu anda oluşturuluyor. Lütfen birkaç saniye bekleyin.");
+        }
+        tx.set(lockRef, { createdAt: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + 86_400_000) });
+      });
+    }
     const ref = db.collection(`businesses/${businessId}/staff`).doc();
     await ref.set({
       fullName: requireString(input.fullName, "Ad soyad").slice(0, 80),
