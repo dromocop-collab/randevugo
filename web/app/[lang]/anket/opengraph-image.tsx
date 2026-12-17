@@ -1,10 +1,15 @@
 import { renderOgCard } from "@/lib/seo/og-card";
-import { DEFAULT_LOCALE, isLocale, translate } from "@/i18n/config";
+import { DEFAULT_LOCALE, LOCALES, isLocale, translate } from "@/i18n/config";
 import { getMessages } from "@/i18n/messages";
 
 export const alt = "Senin randevu karakterin ne? — SeninRandevun";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+// Görsel isteğe bağlı değil: her dil için derlemede bir kez çizilir. İstek anında çizim (Satori/resvg +
+// gömülü fotoğraf) örnek belleğini yüzlerce MB şişirip 512 MiB sınırını aşıyordu.
+export function generateStaticParams() {
+  return LOCALES.map((lang) => ({ lang }));
+}
 
 // Görsel rotalarında root params yok: dil, [lang] parametresinden okunur.
 export default async function Image({ params }: { params: Promise<{ lang: string }> }) {

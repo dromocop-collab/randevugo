@@ -34,7 +34,13 @@ const nextConfig: NextConfig = {
   },
   allowedDevOrigins: ["192.168.1.168"],
   // Rotaya uymayan adresler (ör. /sehir/<bilinmeyen>) markalı 404 alsın: app/global-not-found.tsx.
-  experimental: { globalNotFound: true },
+  experimental: {
+    globalNotFound: true,
+    // ISR/fetch önbelleği diske (App Hosting/Cloud Run'da dosya sistemi bellektedir, yani RAM'e) yazılmasın; yalnız 50 MB'lık bellek LRU'su (cacheMaxMemorySize)
+    // kullanılır. Şehir/işletme sayfaları ve ~600 KB'lık paylaşım PNG'leri diske birikip 512 MiB'ı aşıyordu.
+    // Derlemede üretilen sayfalar diskten okunmaya devam eder.
+    isrFlushToDisk: false,
+  },
   // Sık yazılan kısa adresler gerçek 308 ile doğru sayfaya gider (arama motorları için de net).
   async redirects() {
     const aliases: Record<string, string> = {

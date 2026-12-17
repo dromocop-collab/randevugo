@@ -79,8 +79,34 @@ function clampText(value: string, max: number) {
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 }
 
+// Aynı anda en çok 2 kart çizilir. Satori/resvg her çizimde onlarca MB ayırır; tarayıcı/bot paylaşım
+// görsellerini art arda ve paralel isteyince 512 MiB'lık örnek bellek sınırı aşılıyordu.
+const OG_MAX_CONCURRENT = 2;
+let ogActive = 0;
+const ogWaiting: Array<() => void> = [];
+
+async function withOgSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (ogActive >= OG_MAX_CONCURRENT) await new Promise<void>((resolve) => ogWaiting.push(resolve));
+  ogActive += 1;
+  try {
+    return await task();
+  } finally {
+    ogActive -= 1;
+    ogWaiting.shift()?.();
+  }
+}
+
 /** Marka stilinde (koyu yeşil + lime) paylaşım kartı. */
-export async function renderOgCard(input: OgCardInput): Promise<ImageResponse> {
+export async function renderOgCard(input: OgCardInput): Promise<Response> {
+  // ImageResponse çizimi gövde okunurken yapar; sıranın anlamı olsun diye PNG burada tamamlanır.
+  return withOgSlot(async () => {
+    const response = await drawOgCard(input);
+    const body = await response.arrayBuffer();
+    return new Response(body, { status: response.status, headers: response.headers });
+  });
+}
+
+async function drawOgCard(input: OgCardInput): Promise<ImageResponse> {
   const [fonts, icon] = await Promise.all([loadFonts(), loadBrandIcon()]);
   const title = clampText(input.title, 70);
   const titleSize = title.length > 46 ? 54 : title.length > 28 ? 64 : 76;
