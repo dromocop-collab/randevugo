@@ -5073,7 +5073,18 @@ export const archiveStaff = onCall(
       updatedAt: FieldValue.serverTimestamp(),
     });
     const linkedUid = typeof staffSnapshot.data()?.linkedUid === "string" ? staffSnapshot.data()!.linkedUid : "";
-    if (linkedUid) batch.delete(db.doc(`businesses/${businessId}/members/${linkedUid}`));
+    if (linkedUid) {
+      // Üyelik yalnız BU çalışan kaydına bağlıysa kaldırılır. Aynı hesaba bağlı başka aktif çalışan kaydı
+      // varsa (ör. yanlışlıkla çoğaltılmış kayıtlar temizlenirken) erişim o kayda taşınır; sahip/yönetici üyeliğine dokunulmaz.
+      const memberRef = db.doc(`businesses/${businessId}/members/${linkedUid}`);
+      const member = (await memberRef.get()).data();
+      if (member && member.role === "staff" && (member.staffId === staffId || !member.staffId)) {
+        const siblings = await db.collection(`businesses/${businessId}/staff`).where("linkedUid", "==", linkedUid).limit(20).get();
+        const fallback = siblings.docs.find((doc) => doc.id !== staffId && doc.data().isActive !== false);
+        if (fallback) batch.set(memberRef, { staffId: fallback.id, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+        else batch.delete(memberRef);
+      }
+    }
     batch.set(db.collection(`businesses/${businessId}/auditLogs`).doc(), {
       action: "staff.archived",
       entityId: staffId,
@@ -5158,8 +5169,8 @@ async function linkStaffToUserAccount(
   });
   if (shouldInvite) {
     const ctaUrl = created
-      ? `https://seninrandevun.com/sifremi-unuttum?email=${encodeURIComponent(email)}&source=staff-invite`
-      : `https://seninrandevun.com/isletmeler/giris?email=${encodeURIComponent(email)}&next=${encodeURIComponent("/dashboard")}`;
+      ? `https://seninrandevun.com/sifremi-unuttum?email=${encodeURIComponent(email)}&source=staff-invite&isletme=${encodeURIComponent(businessId)}`
+      : `https://seninrandevun.com/isletmeler/giris?email=${encodeURIComponent(email)}&next=${encodeURIComponent(`/dashboard?isletme=${businessId}`)}`;
     batch.set(db.collection("mail").doc(), {
       to: email,
       message: (({ subject, html, text }) => ({ subject, html, text }))(
@@ -5192,6 +5203,66 @@ export const linkStaffAccount = onCall(
     await requirePlanEntitlement(businessId, "staff");
     const result = await linkStaffToUserAccount(businessId, staffId, business, uid, data.sendInvite === true);
     return { success: true, email: result.email, invited: result.invited };
+  }
+);
+
+/**
+ * Çalışan paneline giren hesabın üyelik kaydı yoksa (ör. çoğaltılmış kayıt arşivlenirken silindi) onarır.
+ * Yalnız işletmenin kendisinin bu hesaba bağladığı (staff.linkedUid === uid) aktif çalışan kayıtları dikkate alınır.
+ */
+export const restoreStaffAccess = onCall(
+  protectedCallableOptions,
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Oturum bulunamadı.");
+    await consumeSecurityLimit(`staff:restore:${uid}`, 20, 60 * 60_000);
+    const data = request.data ?? {};
+    const hintedBusinessId = typeof data.businessId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(data.businessId) ? data.businessId : "";
+    const staffDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+    if (hintedBusinessId) {
+      staffDocs.push(...(await db.collection(`businesses/${hintedBusinessId}/staff`).where("linkedUid", "==", uid).limit(20).get()).docs);
+    }
+    try {
+      staffDocs.push(...(await db.collectionGroup("staff").where("linkedUid", "==", uid).limit(50).get()).docs);
+    } catch (error) {
+      // Koleksiyon grubu indeksi yoksa yalnız bağlantıdaki işletme denetlenir.
+      logger.warn("restoreStaffAccess collectionGroup sorgusu çalışmadı", { error: String(error) });
+    }
+    const byBusiness = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+    for (const doc of staffDocs) {
+      const businessId = doc.ref.parent.parent?.id;
+      if (!businessId || doc.data().isActive === false || byBusiness.has(businessId)) continue;
+      byBusiness.set(businessId, doc);
+    }
+    let restored = 0;
+    for (const [businessId, staffDoc] of byBusiness) {
+      const memberRef = db.doc(`businesses/${businessId}/members/${uid}`);
+      const member = await memberRef.get();
+      const memberData = member.data();
+      if (memberData && memberData.role !== "staff") continue;
+      if (memberData?.staffId) {
+        const current = await db.doc(`businesses/${businessId}/staff/${memberData.staffId}`).get();
+        if (current.exists && current.data()?.isActive !== false) continue;
+      }
+      const staff = staffDoc.data();
+      await memberRef.set({
+        uid,
+        role: "staff",
+        staffId: staffDoc.id,
+        permissions: {
+          manageOwnCalendar: true, viewCustomers: false, manageAppointments: false,
+          manageCheckout: false, manageCatalog: false, managePackages: false, manageFinance: false,
+          ...(staff.permissions ?? {}),
+        },
+        ...(member.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      await db.collection(`businesses/${businessId}/auditLogs`).add({
+        action: "staff.access_restored", entityId: staffDoc.id, linkedUid: uid, actorUid: uid, createdAt: FieldValue.serverTimestamp(),
+      });
+      restored += 1;
+    }
+    return { restored };
   }
 );
 

@@ -1084,7 +1084,10 @@ export function ForgotPasswordForm() {
       const signedIn = await loginWithEmailPassword(email, newPassword).then(() => true, () => false);
       if (signedIn) {
         toast.success(staffInvite ? t("Çalışan hesabın hazır, panele giriş yapıldı! 🎉") : t("Şifreniz güncellendi, giriş yapıldı! 🎉"));
-        router.replace(loginHref === "/isletmeler/giris" ? "/dashboard" : "/hesabim");
+        const invitedBusiness = new URLSearchParams(window.location.search).get("isletme") ?? "";
+        router.replace(loginHref === "/isletmeler/giris"
+          ? (/^[A-Za-z0-9_-]{1,128}$/.test(invitedBusiness) ? `/dashboard?isletme=${invitedBusiness}` : "/dashboard")
+          : "/hesabim");
         return;
       }
       toast.success(t("Şifreniz başarıyla güncellendi! 🎉"));

@@ -3,7 +3,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
-import { getBusinessById, getBusinessesForUser } from "@/features/businesses/business-repository";
+import { getBusinessById, getBusinessesForUser, rememberInvitedBusiness, restoreStaffAccess } from "@/features/businesses/business-repository";
 import { endSupportSession, readSupportSession, SUPPORT_MODE_EVENT, type SupportSession } from "@/features/businesses/support-mode";
 import type { Business } from "@/types/business";
 import { userFacingError } from "@/lib/errors/user-facing-error";
@@ -94,7 +94,14 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
       setLoading(true);
     });
 
+    rememberInvitedBusiness();
     getBusinessesForUser(user.uid)
+      .then(async (rows) => {
+        // Hiç işletme yoksa önce çalışan erişimi onarılmayı dener (davetle gelen çalışan "yeni işletme oluştur"a düşmesin).
+        if (rows.length > 0) return rows;
+        const restored = await restoreStaffAccess().catch(() => 0);
+        return restored > 0 ? getBusinessesForUser(user.uid) : rows;
+      })
       .then((rows) => {
         if (!alive) return;
         setBusinesses(rows);

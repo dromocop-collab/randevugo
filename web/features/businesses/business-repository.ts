@@ -44,6 +44,31 @@ export interface OnboardingInput {
   allowOnlineBooking?: boolean;
 }
 
+const STAFF_INVITE_BUSINESS_KEY = "sr.staffInviteBusiness";
+
+/** Davet bağlantısındaki işletme (?isletme=) oturum boyunca saklanır; erişim onarımında ipucu olur. */
+export function rememberInvitedBusiness(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("isletme") ?? "";
+    if (/^[A-Za-z0-9_-]{1,128}$/.test(fromUrl)) window.sessionStorage.setItem(STAFF_INVITE_BUSINESS_KEY, fromUrl);
+    return window.sessionStorage.getItem(STAFF_INVITE_BUSINESS_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Çalışana bağlı hesabın üyelik kaydı eksikse sunucuda onarır (ör. çoğaltılmış kayıt arşivlenirken silinmiş).
+ * Sunucu yalnız işletmenin bu hesaba bağladığı aktif çalışan kayıtlarını dikkate alır.
+ */
+export async function restoreStaffAccess(): Promise<number> {
+  const callable = httpsCallable<{ businessId?: string }, { restored?: number }>(getFunctions(getFirebaseApp(), "europe-west1"), "restoreStaffAccess");
+  const hint = rememberInvitedBusiness();
+  const result = await callable(hint ? { businessId: hint } : {});
+  return Number(result.data?.restored) || 0;
+}
+
 export async function getBusinessesForUser(uid: string): Promise<Business[]> {
   const db = getDb();
   try {

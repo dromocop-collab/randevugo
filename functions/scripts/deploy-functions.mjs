@@ -38,7 +38,7 @@ export const GROUPS = {
   ],
   isletme: [
     "createBusiness", "saveSignupLead", "submitBusinessSuggestion", "reviewBusiness", "getBusinessApprovalSettings", "updateBusinessApprovalSettings", "checkModerationText", "setBusinessDiscoveryVisibility", "adminUpdateBusinessIdentity", "getReferralProgram", "checkReferralCode", "adminListReferrals", "adminUpdateReferrals", "setBusinessSuspension", "submitBusinessProfileChange",
-    "reviewBusinessProfileChange", "deleteBusinessPermanently", "createStaffMember", "archiveStaff", "linkStaffAccount", "upsertCustomer",
+    "reviewBusinessProfileChange", "deleteBusinessPermanently", "createStaffMember", "archiveStaff", "linkStaffAccount", "restoreStaffAccess", "upsertCustomer",
     "renameCustomer", "getRewardProgramSettings", "updateRewardProgramSettings", "finalizeAppointmentCheckout", "sellServicePackage",
     "redeemServicePackage", "getMyCustomerBenefits", "updateLiveFeatureFlags", "submitReview", "moderateReview", "autoPublishPendingReviews",
     "businessGeocode", "backfillBusinessGeo", "setBusinessLocation",
