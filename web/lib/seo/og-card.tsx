@@ -47,12 +47,24 @@ export async function fetchImageDataUrl(url: string | undefined, timeoutMs = 350
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(url, { signal: controller.signal, cache: "force-cache" });
+    // Ham dosya veri önbelleğine yazılmaz (2 MB üstünü zaten reddediyor, altı da belleği doldurur); kartın kendisi
+    // rota düzeyinde önbelleklenir.
+    const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
     if (!response.ok) return null;
     const type = (response.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    if (type !== "image/png" && type !== "image/jpeg" && type !== "image/jpg") return null;
+    if (type !== "image/png" && type !== "image/jpeg" && type !== "image/jpg" && type !== "image/webp") return null;
     const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.byteLength > 4_000_000) return null;
+    if (buffer.byteLength > 8_000_000) return null;
+    // Tam çözünürlüklü kapak (ör. 4000 px) resvg'de yüzlerce MB bitmap açıyordu → 512 MiB aşımı.
+    // En boy oranı korunarak en uzun kenarı 1200 px JPEG'e indirilir (OG kartı ve Instagram görseli kırpmayı kendisi yapar).
+    const sharp = (await import("sharp").catch(() => null))?.default;
+    if (sharp) {
+      const small = await sharp(buffer, { limitInputPixels: 40_000_000 })
+        .rotate().resize(1200, 1200, { fit: "inside", withoutEnlargement: true }).flatten({ background: "#ffffff" }).jpeg({ quality: 78, mozjpeg: true }).toBuffer()
+        .catch(() => null);
+      return small ? `data:image/jpeg;base64,${small.toString("base64")}` : null;
+    }
+    if (type === "image/webp" || buffer.byteLength > 1_500_000) return null;
     return `data:${type === "image/jpg" ? "image/jpeg" : type};base64,${buffer.toString("base64")}`;
   } catch {
     return null;
