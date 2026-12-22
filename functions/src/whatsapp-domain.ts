@@ -51,6 +51,30 @@ export function parseWhatsAppWebhookSecrets(data: Record<string, unknown> | null
   return { verifyToken: String(data?.verifyToken ?? "").trim(), appSecret: String(data?.appSecret ?? "").trim() };
 }
 
+/**
+ * Aynı Meta uygulamasında birden çok numara (ör. Senin Nakliyen) olduğunda webhook hepsinin bildirimini buraya yollar.
+ * Gövdeyi bizim numaramıza ait olanlar (metadata.phone_number_id eşleşen ya da hiç olmayan) ve başka numaralar diye ayırır.
+ * Numaramız bilinmiyorsa her şey bizimdir (eski davranış).
+ */
+export function splitWebhookByPhone(body: unknown, ourPhoneId: string): { ours: { entry: unknown[] }; foreignPhoneIds: string[] } {
+  const entries = (body as { entry?: unknown[] })?.entry;
+  if (!Array.isArray(entries)) return { ours: { entry: [] }, foreignPhoneIds: [] };
+  const own = ourPhoneId.trim();
+  const foreign = new Set<string>();
+  const ours = entries.map((entry) => {
+    const changes = (entry as { changes?: unknown[] })?.changes;
+    if (!Array.isArray(changes) || !own) return entry;
+    const kept = changes.filter((change) => {
+      const id = (change as { value?: { metadata?: { phone_number_id?: unknown } } })?.value?.metadata?.phone_number_id;
+      if (id === undefined || id === null || String(id).trim() === "" || String(id).trim() === own) return true;
+      foreign.add(String(id).trim());
+      return false;
+    });
+    return { ...(entry as object), changes: kept };
+  });
+  return { ours: { entry: ours }, foreignPhoneIds: [...foreign] };
+}
+
 /** "+90 555 111 22 33" / "05551112233" / "5551112233" → "905551112233"; Türkiye cep dışı numara → null. */
 export function toWhatsAppPhone(value: unknown): string | null {
   let digits = String(value ?? "").replace(/\D/g, "");

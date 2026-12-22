@@ -28,7 +28,7 @@ import { buildPkpass } from "./pkpass-signer.js";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { maskTaxId, normalizeBillingProfile, vatBreakdown } from "./billing-domain.js";
-import { DEFAULT_TEMPLATES, FOLLOW_UP_DELAY_MS, FOLLOW_UP_MAX_AGE_MS, buildCtaUrlMessage, buildFollowUpTemplate, buildTextMessage, extractIncomingReplies, followUpRating, followUpThanksText, instagramProfileUrl, buildTemplateMessage, buttonTemplateReady, isButtonTemplate, extractStatuses, parseWhatsAppConfig, parseWhatsAppWebhookSecrets, summarizeWhatsAppMessages, toWhatsAppPhone, verifyWebhookSignature, whatsappReadiness, type AppointmentMessageType, type WhatsAppConfig } from "./whatsapp-domain.js";
+import { DEFAULT_TEMPLATES, FOLLOW_UP_DELAY_MS, FOLLOW_UP_MAX_AGE_MS, buildCtaUrlMessage, buildFollowUpTemplate, buildTextMessage, extractIncomingReplies, splitWebhookByPhone, followUpRating, followUpThanksText, instagramProfileUrl, buildTemplateMessage, buttonTemplateReady, isButtonTemplate, extractStatuses, parseWhatsAppConfig, parseWhatsAppWebhookSecrets, summarizeWhatsAppMessages, toWhatsAppPhone, verifyWebhookSignature, whatsappReadiness, type AppointmentMessageType, type WhatsAppConfig } from "./whatsapp-domain.js";
 import { SMS_PACKS, consumeSms, findSmsPack, normalizeSmsUsage, planSmsQuota, smsAllowance, smsPeriodKey, smsQuotaWarning } from "./sms-quota-domain.js";
 import { PAYTR_CHECKOUT_BASE, PAYTR_TOKEN_URL, buildUserBasket, isMerchantOid, newMerchantOid, paidPeriodWindow, parsePaytrConfig, paytrCustomerFields, paytrRequestToken, toKurus, verifyPaytrCallback, type BillingCycle, type PaytrConfig } from "./paytr-domain.js";
 import { addressFingerprint, geocodeQueries, parseNominatim, validateOwnerPin, type BusinessGeo } from "./geo-domain.js";
@@ -7729,7 +7729,8 @@ export const whatsappWebhook = onRequest(
   { region: "europe-west1", memory: "256MiB", maxInstances: 10 },
   async (req, res) => {
     // Doğrulama yalnız verifyToken/appSecret ister; WhatsApp gönderimi kapalıyken de çalışır.
-    const config = parseWhatsAppWebhookSecrets((await db.doc(WHATSAPP_SETTINGS_PATH).get()).data());
+    const settingsData = (await db.doc(WHATSAPP_SETTINGS_PATH).get()).data();
+    const config = parseWhatsAppWebhookSecrets(settingsData);
     if (req.method === "GET") {
       if (!config.verifyToken) { res.status(503).send("not configured"); return; }
       if (req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === config.verifyToken) {
@@ -7744,7 +7745,11 @@ export const whatsappWebhook = onRequest(
       res.status(401).send("bad signature");
       return;
     }
-    for (const status of extractStatuses(req.body)) {
+    // Aynı Meta uygulamasındaki diğer numaraların (Senin Nakliyen) bildirimleri burada işlenmez: imzalı ham gövde
+    // olduğu gibi o numaranın kendi webhook'una iletilir (orada da yalnız kendi numarası işlenir).
+    const { ours: body, foreignPhoneIds } = splitWebhookByPhone(req.body, String(settingsData?.phoneNumberId ?? ""));
+    const forwarding = foreignPhoneIds.length ? forwardForeignWhatsAppWebhook(req.rawBody ?? Buffer.from(""), req.get("x-hub-signature-256"), foreignPhoneIds) : null;
+    for (const status of extractStatuses(body)) {
       const ref = db.doc(`whatsappMessages/${createHash("sha256").update(status.messageId).digest("hex").slice(0, 40)}`);
       const fallback = await db.runTransaction(async (tx) => {
         const snapshot = await tx.get(ref);
@@ -7780,15 +7785,31 @@ export const whatsappWebhook = onRequest(
         scheduledAt: Timestamp.now(), createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
       });
     }
-    for (const message of extractIncomingMessages(req.body)) {
+    for (const message of extractIncomingMessages(body)) {
       await recordInboundWhatsApp(message).catch((error) => logger.warn("Gelen kutusuna yazılamadı", { error: String(error) }));
     }
-    for (const reply of extractIncomingReplies(req.body)) {
+    for (const reply of extractIncomingReplies(body)) {
       await handleFollowUpReply(reply).catch((error) => logger.warn("Memnuniyet yanıtı işlenemedi", { error: String(error) }));
     }
+    if (forwarding) await forwarding;
     res.status(200).send("OK");
   }
 );
+
+/** Aynı Meta uygulamasını paylaşan projelerin webhook adresleri (sabit liste: ayardan adres alınmaz). */
+const SIBLING_WHATSAPP_WEBHOOKS = ["https://europe-west1-dolukasa-52bf3.cloudfunctions.net/whatsappWebhook"];
+
+async function forwardForeignWhatsAppWebhook(rawBody: Buffer, signature: string | undefined, phoneIds: string[]) {
+  await Promise.all(SIBLING_WHATSAPP_WEBHOOKS.map(async (url) => {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(signature ? { "X-Hub-Signature-256": signature } : {}) },
+      body: new Uint8Array(rawBody),
+      signal: AbortSignal.timeout(15_000),
+    }).catch((error) => { logger.warn("WhatsApp bildirimi kardeş projeye iletilemedi", { url, phoneIds, error: String(error) }); return null; });
+    if (response && !response.ok) logger.warn("Kardeş proje WhatsApp bildirimini reddetti", { url, phoneIds, status: response.status });
+  }));
+}
 
 /* ── WhatsApp gelen kutusu (süper admin) ─────────────────────────────────────────────────────────────────────── */
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { buildTemplateMessage, extractStatuses, parseWhatsAppConfig, parseWhatsAppWebhookSecrets, summarizeWhatsAppMessages, whatsappReadiness, toWhatsAppPhone, verifyWebhookSignature } from "../lib/whatsapp-domain.js";
+import { buildTemplateMessage, extractStatuses, parseWhatsAppConfig, parseWhatsAppWebhookSecrets, summarizeWhatsAppMessages, splitWebhookByPhone, whatsappReadiness, toWhatsAppPhone, verifyWebhookSignature } from "../lib/whatsapp-domain.js";
 
 const base = { enabled: true, phoneNumberId: "123456789012345", accessToken: "EAAG" + "x".repeat(40), appSecret: "secret", verifyToken: "verify" };
 
@@ -152,4 +152,17 @@ test("follow-up survey: ratings, template, incoming replies, instagram links, th
   assert.match(d.followUpThanksText(2, "Erdem Kuaför", null), /daha iyi/);
   const cta = d.buildCtaUrlMessage("9053", "Takip edin", "Instagram'da Takip Et", "https://www.instagram.com/x");
   assert.equal(cta.interactive.action.parameters.display_text.length <= 20, true);
+});
+
+test("webhook body is split by receiving phone number", () => {
+  const change = (id, text) => ({ field: "messages", value: { metadata: id === null ? undefined : { phone_number_id: id }, messages: [{ id: `wamid.${text}`, from: "905551112233", type: "text", text: { body: text } }] } });
+  const body = { object: "whatsapp_business_account", entry: [{ id: "waba", changes: [change("111", "bizim"), change("222", "DUR"), change(null, "eski")] }] };
+  const split = splitWebhookByPhone(body, "111");
+  assert.deepEqual(split.foreignPhoneIds, ["222"]);
+  assert.deepEqual(split.ours.entry[0].changes.map((c) => c.value.messages[0].text.body), ["bizim", "eski"]);
+  assert.equal(body.entry[0].changes.length, 3, "orijinal gövde değişmez (imzalı ham gövde aynen iletilir)");
+  // Numara ayarlı değilse her şey bizim.
+  assert.equal(splitWebhookByPhone(body, "").ours.entry[0].changes.length, 3);
+  assert.deepEqual(splitWebhookByPhone(body, "").foreignPhoneIds, []);
+  assert.deepEqual(splitWebhookByPhone(null, "111"), { ours: { entry: [] }, foreignPhoneIds: [] });
 });
