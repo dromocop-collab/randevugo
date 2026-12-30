@@ -31,6 +31,12 @@ test("paket metni ve sistem istemi gerçek fiyatları içerir", () => {
   assert.match(prompt, /\*kaydol\*/);
 });
 
+test("nakliye soran kişi Senin Nakliyen'e yönlendirilir", () => {
+  const prompt = buildSystemPrompt([]);
+  assert.match(prompt, /seninnakliyen\.com\/teklif-al/);
+  assert.match(prompt, /"Bağlantımız yok" deme/);
+});
+
 test("geçmiş birleşir, asistanla başlamaz, son mesaj kullanıcıdan olmalı", () => {
   const messages = buildMessages([
     { direction: "out", text: "Randevunuz onaylandı" },
