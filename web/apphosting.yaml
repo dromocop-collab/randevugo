@@ -1,0 +1,8 @@
+# App Hosting çalışma ayarı. Bellek 512 MiB iken günde bir kez doluyordu (Aralık 2026).
+# minInstances 0: sunucu hep açık kalmaz.
+runConfig:
+  minInstances: 0
+  maxInstances: 100
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
