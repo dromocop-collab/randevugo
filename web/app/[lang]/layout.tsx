@@ -10,6 +10,7 @@ import { LanguageSuggestion } from "@/i18n/language-switcher";
 import { LOCALES, LOCALE_COOKIE, LOCALE_LABELS } from "@/i18n/config";
 import { getLocale, getT } from "@/i18n/server";
 import "../globals.css";
+import { Yilbasi } from "../../components/yilbasi";
 
 const jakarta = Plus_Jakarta_Sans({
   variable: "--font-jakarta",
@@ -160,6 +161,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <AppProviders>{children}</AppProviders>
           <LanguageSuggestion />
         </I18nProvider>
+        <Yilbasi />
       </body>
     </html>
   );
