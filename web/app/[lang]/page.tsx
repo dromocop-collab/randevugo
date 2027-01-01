@@ -7,6 +7,8 @@ import { getDiscoveryFacets, getPopularBusinesses } from "@/features/discovery/s
 import { listDynamicCategories } from "@/features/categories/category-request-repository";
 import { CustomerLiveHome } from "@/features/live-queue/customer-live-home";
 import { HomeLiveNow } from "@/components/home/home-live-now";
+import { DayNightScene } from "@/components/home/day-night-scene";
+import { MirrorScene } from "@/components/home/mirror-scene";
 import { ScrollReveal } from "@/components/home/scroll-reveal";
 import { MaskLine } from "@/components/home/mask-line";
 import { HomeAppSection, HomeBusinessBand, HomeFaq, HomeHeroArt, HomeHeroIntro, HomeHowItWorks, HomeTrust } from "@/components/home/home-sections";
@@ -95,8 +97,10 @@ export default async function HomePage() {
 
       {fewBusinesses ? <HomeBusinessBand /> : null}
       <HomeHowItWorks />
+      <DayNightScene />
       <HomeLiveNow />
       <HomeTrust businesses={initialData?.businesses ?? []} />
+      <MirrorScene />
       <HomeAppSection />
 
       <section className={styles.section} aria-labelledby="home-seo-title">
